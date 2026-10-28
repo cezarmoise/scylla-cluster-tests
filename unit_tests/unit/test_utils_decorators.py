@@ -398,3 +398,21 @@ def test_latency_calculator_decorator_sends_the_latencies_when_extra_results_fai
     # The latency table is still sent, with the extra columns and no values of them
     assert send_to_argus_mock.call_args.kwargs["extra_columns"] == extra_columns
     assert send_to_argus_mock.call_args.kwargs["extra_results"] is None
+
+
+def test_latency_calculator_decorator_keeps_the_results_when_argus_rejects_them(tmp_path):
+    """A failed Argus submit (e.g. a run whose job has no Argus test yet) must not lose the step's latencies."""
+    tester = FakeLatencyTester(latency_results_file=tmp_path / "latency_results.json", monitors=FakeMonitorSet())
+
+    with (
+        patch("sdcm.tester.ClusterTester", FakeLatencyTester),
+        patch("sdcm.utils.decorators.EventCounterContextManager", FakeEventCounter),
+        patch("sdcm.utils.decorators.send_result_to_argus", side_effect=RuntimeError("Argus rejected")),
+        patch("sdcm.utils.decorators.TestFrameworkEvent") as framework_event_mock,
+    ):
+        res = _run_decorated_search(tester)
+
+    assert res == {"hdr_tags": ["fn--search"]}
+    framework_event_mock.assert_called_once()
+    latency_results = json.loads((tmp_path / "latency_results.json").read_text(encoding="utf-8"))
+    assert latency_results["fts_search"]["cycles"][0]["hdr_summary"] == HDR_SUMMARY
