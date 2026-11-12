@@ -4941,9 +4941,10 @@ class ClusterTester(unittest.TestCase):
         now = time.time()
         results = self.prometheus_db.query(query=compaction_query, start=now - 60, end=now)
         self.log.debug("scylla_compaction_manager_compactions: {results}".format(**locals()))
-        assert results or results == [], "No results from Prometheus"
+        # an empty result is an AssertionError too, so the waiters retry instead of trusting missing samples
+        assert results, "No results from Prometheus"
         # if any result values is not zero - there are running compactions.
-        return any((float(v[1]) for v in results[0]["values"]))
+        return any(float(v[1]) for result in results for v in result["values"])
 
     def wait_compactions_are_running(self, n=20, sleep_time=60):
         # Wait until there are running compactions
@@ -4954,8 +4955,14 @@ class ClusterTester(unittest.TestCase):
         _is_compaction_running()
 
     @measure_time
-    def wait_no_compactions_running(self, n=80, sleep_time=60):
-        # Wait until there are no running compactions
+    def wait_no_compactions_running(self, n=80, sleep_time=60, initial_delay=0):
+        """Wait until there are no running compactions.
+
+        `is_compaction_running` checks the last minute, set `initial_delay` to 60 after an operation that starts
+        compactions (e.g. a flush), so the first check holds only samples taken after it.
+        """
+        time.sleep(initial_delay)
+
         @retrying(n=n, sleep_time=sleep_time, allowed_exceptions=(AssertionError,))
         def _is_no_compaction_running():
             assert not self.is_compaction_running, "Waiting until all compactions settle down"
