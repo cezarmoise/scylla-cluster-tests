@@ -109,6 +109,9 @@ class DecommissionStreamingErrMonkey(NemesisBaseClass):
 
     disruptive = True
     topology_changes = True
+    supports_high_disk_utilization = (
+        False  # Decommissioning a node cause increase of disk space across rest of the nodes
+    )
 
     def _replace_node_if_decommissioned(self) -> BaseNode | None:
         """Add a new node when the decommission completed despite the reboot.
