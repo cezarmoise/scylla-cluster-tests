@@ -23,7 +23,8 @@ from types import SimpleNamespace
 import pytest
 
 from sdcm.cluster import BaseNode
-from sdcm.wait import ExitByEventError, WaitForTimeoutError, wait_for, wait_for_log_lines
+from sdcm.wait import LOG_LINE_GRACE, ExitByEventError, WaitForTimeoutError, wait_for, wait_for_log_lines
+from unit_tests.lib.fake_cluster import LaggingLogClock
 
 logging.basicConfig(level=logging.DEBUG)
 
@@ -385,3 +386,41 @@ def test_wait_for_log_reraises_timeout_error_with_error_context(tmp_path):
     ):
         t.start()
         raise ValueError("dummy error")
+
+
+def test_wait_for_log_end_line_after_call_outlasts_timeouts(tmp_path, monkeypatch):
+    """The wrapped call outlasts both timeouts, and its end line reaches the log copy only after the call returns."""
+    file_path = tmp_path / "wait_for_log_lines_1.log"
+    node = DummyNode(log_path=file_path)
+    file_path.touch()
+    clock = LaggingLogClock(file_path)
+    monkeypatch.setattr("sdcm.wait.time", clock)
+    with wait_for_log_lines(
+        node=node, start_line_patterns=["start"], end_line_patterns=["end"], start_timeout=1, end_timeout=1
+    ):
+        write_to_file(file_path, ["start"])
+        clock.now += 1.2
+        clock.held_back.append("end")
+
+
+@pytest.mark.parametrize("end_timeout, grace", [(1, 1), (60, LOG_LINE_GRACE)])
+def test_wait_for_log_gives_up_after_grace(tmp_path, monkeypatch, end_timeout, grace):
+    """After a call that outlasts the timeouts, it waits min(LOG_LINE_GRACE, end_timeout) for the end line, then fails."""
+    file_path = tmp_path / "wait_for_log_lines_1.log"
+    node = DummyNode(log_path=file_path)
+    file_path.touch()
+    clock = LaggingLogClock(file_path)
+    monkeypatch.setattr("sdcm.wait.time", clock)
+    with (
+        pytest.raises(TimeoutError, match="Timeout occurred while waiting for end log line"),
+        wait_for_log_lines(
+            node=node,
+            start_line_patterns=["start"],
+            end_line_patterns=["end"],
+            start_timeout=1,
+            end_timeout=end_timeout,
+        ),
+    ):
+        write_to_file(file_path, ["start"])
+        clock.now += 1000
+    assert 1000 + grace <= clock.now < 1000 + grace + 0.2

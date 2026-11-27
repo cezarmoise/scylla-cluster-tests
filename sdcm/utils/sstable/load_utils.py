@@ -149,8 +149,15 @@ class SstableLoadUtils:
         table_name: str = "standard1",
         start_timeout=60,
         end_timeout=600,
+        timeout: int = 3600,
     ):
-        """Runs load and stream using API request and waits for it to finish"""
+        """Runs load and stream using API request and waits for it to finish
+
+        Args:
+            start_timeout: seconds to wait for the load_and_stream start line in the node log.
+            end_timeout: seconds to wait for its Done line, counted from the start of the call.
+            timeout: base timeout of the REST call. On tablets, adaptive_timeout can raise it.
+        """
         with wait_for_log_lines(
             node,
             start_line_patterns=[cls.LOAD_AND_STREAM_RUN_EXPR],
@@ -164,7 +171,10 @@ class SstableLoadUtils:
             # https://github.com/scylladb/scylla-tools-java/issues/253
             path = f"/storage_service/sstables/{keyspace_name}?cf={table_name}&load_and_stream=true"
             load_api_cmd = build_node_api_command(path_url=path, request_method=RequestMethods.POST, silent=False)
-            node.remoter.run(load_api_cmd)
+            # On tablets, it waits for the topology to quiesce, which may never happen (SCYLLADB-3939).
+            # Like run_refresh, don't retry: the first load keeps running in Scylla.
+            with adaptive_timeout(Operations.REFRESH, node, timeout=timeout) as load_timeout:
+                node.remoter.run(load_api_cmd, timeout=load_timeout, retry=0)
 
     @staticmethod
     def run_refresh(
