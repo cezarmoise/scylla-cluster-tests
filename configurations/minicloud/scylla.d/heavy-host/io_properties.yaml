@@ -1,0 +1,16 @@
+# Host-drive figures of the heavy hosts (configurations/minicloud/heavy-host.yaml). SCT scales them
+# per db guest at node setup, as it scales configurations/minicloud/scylla.d/io_properties.yaml.
+#
+# Measured on mini-spider1 with disk-bench: 30 GB sequential direct-IO writes averaged
+# 1679 MB/s, and the read figures are the lowest of iotune. The write figures are about 60% of the
+# measured ones, to leave headroom: the benchmark measures plain sequential writes, while the db
+# nodes mix writes, reads and compaction on one drive.
+#
+# A lab host is a heavy host only when disk-bench shows that its drive sustains these figures.
+# Re-measure when a drive changes or wears.
+disks:
+  - mountpoint: /var/lib/scylla
+    read_iops: 675515
+    read_bandwidth: 7496953856
+    write_iops: 272000
+    write_bandwidth: 950000000

@@ -11,7 +11,15 @@ def call(Map pipelineParams) {
     // `params` is still empty on build #1. Never read params.minicloud in a when{} guard:
     // getJenkinsLabels merges its `overrides` into an un-def'd global `params`, so it would appear
     // to work and then not.
-    def minicloudEnabled = pipelineParams.get('minicloud', false)
+    // `minicloud` is also a build parameter, so a trigger can set it. Build #1 has no params yet
+    // and uses the jenkinsfile value. Read it before getJenkinsLabels, which changes `params`, and
+    // store it in pipelineParams, where startMinicloud looks for it.
+    // minicloudDefault is separate so that one minicloud build doesn't change the job's default.
+    def minicloudDefault = pipelineParams.get('minicloud', false)
+    def minicloudEnabled = params.minicloud != null
+                           ? params.minicloud.toString().toBoolean()
+                           : minicloudDefault
+    pipelineParams.minicloud = minicloudEnabled
     // Opt in with `local_agent: true` to run on a Jenkins agent instead of provisioning an
     // sct-runner. Unlike artifacts, longevity keeps both topologies: a nested-virtualization cloud
     // runner (sized by instance_type_runner) is still the default, and remains the only option for
@@ -123,6 +131,11 @@ def call(Map pipelineParams) {
             // vars/startMinicloud.groovy. Everything else minicloud needs - KMS off, a
             // KVM-capable instance_type_runner - is test-case configuration, not a job knob.
             separator(name: 'MINICLOUD_CONFIG', sectionHeader: 'Minicloud Configuration')
+            booleanParam(defaultValue: minicloudDefault,
+                   description: 'Run the test against minicloud (local QEMU/KVM cloud emulation) ' +
+                                'instead of the real cloud. test_config must then include ' +
+                                'configurations/minicloud.yaml and a minicloud sizing overlay',
+                   name: 'minicloud')
             booleanParam(defaultValue: "${pipelineParams.get('local_agent', false)}",
                    description: 'Run the test on the Jenkins agent itself instead of ' +
                                 'provisioning an sct-runner: minicloud on a KVM-capable agent ' +
