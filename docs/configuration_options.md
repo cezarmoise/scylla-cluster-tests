@@ -38,7 +38,7 @@ concerns first, then one page per backend, then one per test type.
 
 ## Groups
 
-560 options across 29 groups.
+562 options across 29 groups.
 
 | Group | Options | What it covers |
 |---|---:|---|
@@ -49,7 +49,7 @@ concerns first, then one page per backend, then one per test type.
 | [Monitoring, events and reporting](configuration_options/monitoring-events-and-reporting.md) | 17 | The monitoring stack, event severities, Argus reporting and email reports. |
 | [Logs, diagnostics and teardown](configuration_options/logs-diagnostics-and-teardown.md) | 13 | How logs and diagnostics are collected, and what happens to the resources when the test ends. |
 | [Scylla Doctor](configuration_options/scylla-doctor.md) | 6 | The scylla-doctor diagnostic tool. It is both a subject under test (the artifact tests run it and assert on its findings) and... |
-| [Scylla Manager](configuration_options/scylla-manager.md) | 30 | Scylla Manager server and agent: versions, repos and backup/restore settings. |
+| [Scylla Manager](configuration_options/scylla-manager.md) | 32 | Scylla Manager server and agent: versions, repos and backup/restore settings. |
 | [Auxiliary DB cluster (oracle / Cassandra)](configuration_options/auxiliary-db-cluster-oracle-cassandra.md) | 10 | A second database cluster used for comparison or migration testing -- the 'oracle' cluster in Gemini runs, or a Cassandra... |
 | [Alternator (DynamoDB API)](configuration_options/alternator-dynamodb-api.md) | 10 | Scylla's DynamoDB-compatible API: the endpoint, write isolation, load-balancing and the credentials the tests use against it. |
 | [Vector Store](configuration_options/vector-store.md) | 12 | The Vector Store service under test alongside Scylla. |
@@ -348,6 +348,7 @@ concerns first, then one page per backend, then one per test type.
 | [`mgmt_agent_backup_config`](configuration_options/scylla-manager.md#mgmt_agent_backup_config) | `SCT_MGMT_AGENT_BACKUP_CONFIG` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`mgmt_backup_keyspaces`](configuration_options/scylla-manager.md#mgmt_backup_keyspaces) | `SCT_MGMT_BACKUP_KEYSPACES` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`mgmt_backup_repaired_percent`](configuration_options/scylla-manager.md#mgmt_backup_repaired_percent) | `SCT_MGMT_BACKUP_REPAIRED_PERCENT` | [Scylla Manager](configuration_options/scylla-manager.md) |
+| [`mgmt_disable_autocompaction`](configuration_options/scylla-manager.md#mgmt_disable_autocompaction) | `SCT_MGMT_DISABLE_AUTOCOMPACTION` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`mgmt_docker_image`](configuration_options/scylla-manager.md#mgmt_docker_image) | `SCT_MGMT_DOCKER_IMAGE` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`mgmt_flush_and_wait_for_compactions`](configuration_options/scylla-manager.md#mgmt_flush_and_wait_for_compactions) | `SCT_MGMT_FLUSH_AND_WAIT_FOR_COMPACTIONS` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`mgmt_frequent_backup_chunk_size`](configuration_options/scylla-manager.md#mgmt_frequent_backup_chunk_size) | `SCT_MGMT_FREQUENT_BACKUP_CHUNK_SIZE` | [Scylla Manager](configuration_options/scylla-manager.md) |
@@ -358,6 +359,7 @@ concerns first, then one page per backend, then one per test type.
 | [`mgmt_reuse_backup_snapshot_name`](configuration_options/scylla-manager.md#mgmt_reuse_backup_snapshot_name) | `SCT_MGMT_REUSE_BACKUP_SNAPSHOT_NAME` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`mgmt_skip_post_restore_stress_read`](configuration_options/scylla-manager.md#mgmt_skip_post_restore_stress_read) | `SCT_MGMT_SKIP_POST_RESTORE_STRESS_READ` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`mgmt_snapshots_preparer_params`](configuration_options/scylla-manager.md#mgmt_snapshots_preparer_params) | `SCT_MGMT_SNAPSHOTS_PREPARER_PARAMS` | [Scylla Manager](configuration_options/scylla-manager.md) |
+| [`mgmt_tablet_count`](configuration_options/scylla-manager.md#mgmt_tablet_count) | `SCT_MGMT_TABLET_COUNT` | [Scylla Manager](configuration_options/scylla-manager.md) |
 | [`migrator_run_validator`](configuration_options/spark-migrator-cassandra-to-scylla.md#migrator_run_validator) | `SCT_MIGRATOR_RUN_VALIDATOR` | [Spark migrator (Cassandra to Scylla)](configuration_options/spark-migrator-cassandra-to-scylla.md) |
 | [`migrator_source_hosts`](configuration_options/spark-migrator-cassandra-to-scylla.md#migrator_source_hosts) | `SCT_MIGRATOR_SOURCE_HOSTS` | [Spark migrator (Cassandra to Scylla)](configuration_options/spark-migrator-cassandra-to-scylla.md) |
 | [`migrator_source_keyspace`](configuration_options/spark-migrator-cassandra-to-scylla.md#migrator_source_keyspace) | `SCT_MIGRATOR_SOURCE_KEYSPACE` | [Spark migrator (Cassandra to Scylla)](configuration_options/spark-migrator-cassandra-to-scylla.md) |

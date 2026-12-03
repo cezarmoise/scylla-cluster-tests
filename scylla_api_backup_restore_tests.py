@@ -335,6 +335,7 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
         size, num_of_rows = self.params.get("mgmt_prepare_snapshot_size"), self.rows_per_table
         repaired_percent = self.params.get("mgmt_backup_repaired_percent")
         self._create_tables(list(self.table_profiles))
+        self._configure_tables(list(self.table_profiles))
         repaired_rows = num_of_rows * repaired_percent // 100
         if repaired_rows:
             self.log.info("Write %s%% of %s GB, to be repaired", repaired_percent, size)
@@ -346,6 +347,21 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
                 cs_cmds=self._cs_write_cmds(repaired_rows + 1, num_of_rows), stop_on_failure=True
             )
         self._flush_and_wait_for_compactions()
+
+    def _configure_tables(self, tables: list[str]) -> None:
+        """Pin the tablet count to `mgmt_tablet_count` and disable auto-compaction if `mgmt_disable_autocompaction`."""
+        if tablet_count := self.params.get("mgmt_tablet_count"):
+            self.log.info("Pin the tablet count of %s to %s", tables, tablet_count)
+            with self.db_cluster.cql_connection_patient(self.api_node) as session:
+                for table in tables:
+                    session.execute(
+                        f"ALTER TABLE {KEYSPACE}.{table} WITH tablets = "
+                        f"{{'min_tablet_count': {tablet_count}, 'max_tablet_count': {tablet_count}}}"
+                    )
+        if self.params.get("mgmt_disable_autocompaction"):
+            self.log.info("Disable auto-compaction of %s", KEYSPACE)
+            for node in self.db_cluster.data_nodes:
+                node.run_nodetool("disableautocompaction", args=KEYSPACE)
 
     def _cs_write_cmds(self, first_row: int, last_row: int) -> list[str]:
         """C-S write commands of the rows (inclusive) of every table.
