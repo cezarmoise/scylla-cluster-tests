@@ -1,0 +1,5 @@
+# On top of tablets-many-small.yaml: 1000 * 14 shards per rack = 14000, rounded up to 16384 tablets,
+# ~1170 tablet replicas per shard, so the goal goes above that.
+append_scylla_yaml:
+  tablets_initial_scale_factor: 1000
+  tablets_per_shard_goal: 2000

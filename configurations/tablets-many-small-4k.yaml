@@ -1,0 +1,3 @@
+# On top of tablets-many-small.yaml: 250 * 14 shards per rack = 3500, rounded up to 4096 tablets.
+append_scylla_yaml:
+  tablets_initial_scale_factor: 250

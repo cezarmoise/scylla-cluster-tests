@@ -1,0 +1,14 @@
+#!groovy
+
+// trick from https://github.com/jenkinsci/workflow-cps-global-lib-plugin/pull/43
+def lib = library identifier: 'sct@snapshot', retriever: legacySCM(scm)
+
+longevityPipeline(
+    backend: 'aws',
+    region: 'us-east-1',
+    availability_zone: 'c',
+    provision_type: 'on_demand', // spot ranking picks i7ie, baseline runs i7i
+    test_name: 'longevity_test.LongevityTest.test_custom_time',
+    test_config: '''["test-cases/longevity/longevity-100gb-4h-cql-stress.yaml", "configurations/tablets-many-small.yaml", "configurations/no-nemesis.yaml"]''',
+    instance_provision_fallback_on_demand: true
+)

@@ -1,0 +1,11 @@
+# Many small tablets on a small cluster: find the largest stable tablet count.
+# tablets_initial_scale_factor is a floor of tablet replicas per shard per table, so merges keep the count.
+# Each rack gets ~500 * its shard count tablets, rounded to a power of 2,
+# ~8K on 6x i7i.2xlarge in 3 racks (~13 MB per tablet for 100 GB).
+# tablets_per_shard_goal caps the count, so raise it with the scale factor.
+append_scylla_yaml:
+  tablets_initial_scale_factor: 500
+  tablets_per_shard_goal: 1000
+  target_tablet_size_in_bytes: 500000000
+
+user_prefix: 'longevity-many-tablets-4h'
