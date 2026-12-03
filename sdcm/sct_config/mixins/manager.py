@@ -69,6 +69,9 @@ class ManagerConfigMixin(BaseModel):
         description="Percent of the backup dataset (`mgmt_prepare_snapshot_size`) repaired by incremental repair "
         "before the backup, the rest is left unrepaired. Used by Scylla API backup tests, e.g. 85",
     )
+    mgmt_disable_autocompaction: Boolean = SctField(
+        description="Disable auto-compaction of the Scylla API backup test tables on every node, after creating them",
+    )
     mgmt_docker_image: String = SctField(
         description="Scylla manager docker image, i.e. 'scylladb/scylla-manager:2.2.1'",
     )
@@ -104,6 +107,11 @@ class ManagerConfigMixin(BaseModel):
     )
     mgmt_snapshots_preparer_params: DictOrStr = SctField(
         description="Custom parameters of c-s write operation used in snapshots preparer",
+    )
+    mgmt_tablet_count: int | None = SctField(
+        ge=1,
+        description="Tablet count of the Scylla API backup test tables, set as both `min_tablet_count` and "
+        "`max_tablet_count`, so tablets never split or merge. Unset: Scylla sizes the tablets",
     )
     scylla_mgmt_address: String = SctField(
         description="Url to the repo of scylla manager version to install for management tests",

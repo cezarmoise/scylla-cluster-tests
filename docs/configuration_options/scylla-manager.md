@@ -4,7 +4,7 @@
 
 Scylla Manager server and agent: versions, repos and backup/restore settings.
 
-**30 options.**
+**32 options.**
 
 
 <a id="backup_bucket_backend"></a>
@@ -117,6 +117,17 @@ Percent of the backup dataset ([`mgmt_prepare_snapshot_size`](#mgmt_prepare_snap
 **type:** int
 
 
+<a id="mgmt_disable_autocompaction"></a>
+
+## **mgmt_disable_autocompaction** / SCT_MGMT_DISABLE_AUTOCOMPACTION
+
+Disable auto-compaction of the Scylla API backup test tables on every node, after creating them
+
+**default:** False
+
+**type:** bool
+
+
 <a id="mgmt_docker_image"></a>
 
 ## **mgmt_docker_image** / SCT_MGMT_DOCKER_IMAGE
@@ -225,6 +236,17 @@ Custom parameters of c-s write operation used in snapshots preparer
 **default:** {'cs_cmd_template': "cassandra-stress {operation} cl={cl} n={num_of_rows} -schema 'keyspace={ks_name} replication(strategy={replication},replication_factor={rf}) compaction(strategy={compaction})' -mode cql3 native -rate threads={threads_num} -col 'size=FIXED({col_size}) n=FIXED({col_n})' -pop seq={sequence_start}..{sequence_end}", 'operation': 'write', 'cl': 'QUORUM', 'replication': 'NetworkTopologyStrategy', 'rf': 3, 'compaction': 'IncrementalCompactionStrategy', 'threads_num': 500, 'col_size': 1024, 'col_n': 1, 'ks_name': '', 'num_of_rows': '', 'sequence_start': '', 'sequence_end': ''}
 
 **type:** dict | YAML/JSON string → dict
+
+
+<a id="mgmt_tablet_count"></a>
+
+## **mgmt_tablet_count** / SCT_MGMT_TABLET_COUNT
+
+Tablet count of the Scylla API backup test tables, set as both `min_tablet_count` and `max_tablet_count`, so tablets never split or merge. Unset: Scylla sizes the tablets
+
+**default:** N/A
+
+**type:** int
 
 
 <a id="scylla_mgmt_address"></a>
