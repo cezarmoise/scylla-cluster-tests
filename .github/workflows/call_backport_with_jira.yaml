@@ -2,8 +2,6 @@
 #
 # This is a thin caller for the shared reusable workflow maintained in
 # scylladb/github-automation (.github/workflows/backport-with-jira.yaml).
-# It replaces the previous in-repo automation (add-label-when-promoted.yaml
-# plus .github/scripts/auto-backport.py / search_commits.py).
 #
 # scylla-cluster-tests specifics handled by the shared workflow/script:
 #   * No "next"/"next-X.Y" gating branches: PRs merge straight to master or
