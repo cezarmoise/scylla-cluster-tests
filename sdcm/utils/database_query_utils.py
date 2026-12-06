@@ -104,15 +104,23 @@ class PartitionsValidationAttributes:
         )
         return count_pk_rows_cmd
 
+    def _coordinator(self):
+        """The first DB node not under nemesis: a parallel nemesis may hold any node down."""
+        return next((node for node in self.db_cluster.nodes if not node.running_nemesis), None)
+
     def collect_partitions_info(self, ignore_limit_rows_number: bool = False) -> dict[int, int] | None:
         # Get and save how many rows in each partition.
         # It may be used for validation data in the end of test.
         # By default, the count is limited to partitions_attributes.limit_rows_number (if exist),
         # Unless ignore_limit_rows_number is True.
 
+        if not (coordinator := self._coordinator()):
+            LOGGER.warning("All DB nodes are under nemesis, partition info is not collected")
+            return None
+
         error_message = "Failed to collect partition info. Error details: {}"
         try:
-            with self.db_cluster.cql_connection_patient(node=self.db_cluster.nodes[0], connect_timeout=600) as session:
+            with self.db_cluster.cql_connection_patient(node=coordinator, connect_timeout=600) as session:
                 session.default_consistency_level = ConsistencyLevel.QUORUM
                 pk_list = sorted(
                     get_partition_keys(ks_cf=self.table_name, session=session, pk_name=self.primary_key_column)
@@ -143,8 +151,9 @@ class PartitionsValidationAttributes:
                     key=i, ignore_limit_rows_number=ignore_limit_rows_number
                 )
                 try:
+                    # picked per partition: a long scan outlasts the nemesis state seen at its start
                     with self.db_cluster.cql_connection_patient(
-                        node=self.db_cluster.nodes[0], connect_timeout=600
+                        node=self._coordinator() or coordinator, connect_timeout=600
                     ) as session:
                         pk_rows_num_query_result = fetch_all_rows(
                             session=session,

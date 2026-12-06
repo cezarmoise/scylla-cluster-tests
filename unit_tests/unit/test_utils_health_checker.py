@@ -19,7 +19,7 @@ from uuid import UUID
 
 import pytest
 
-from sdcm.cluster import TokenRingMember
+from sdcm.cluster import BaseNode, TokenRingMember
 from sdcm.sct_events import Severity
 from sdcm.utils.health_checker import (
     check_node_status_in_gossip_and_nodetool_status,
@@ -564,3 +564,36 @@ def test_status_events_about_the_reporting_node_have_no_subject():
     event.dont_publish()
 
     assert not hasattr(event, "_subject")
+
+
+@pytest.mark.parametrize(
+    "running_nemesis, expected_severities",
+    [
+        pytest.param("disrupt_stop_start_scylla_server", [], id="under_nemesis_not_reported"),
+        pytest.param(None, [Severity.CRITICAL, Severity.ERROR], id="down_outside_nemesis_still_reported"),
+    ],
+)
+def test_node_health_events_down_peer(running_nemesis, expected_severities):
+    """A down peer fails the reporting node's checks, unless a nemesis is disrupting that peer (SCT-1311)."""
+    up_node = Node("127.0.0.1", "node-0")
+    down_node = Node("127.0.0.2", "node-1")
+    down_node.running_nemesis = running_nemesis
+    reporter = MagicMock()
+    reporter.running_nemesis = None
+    reporter.parent_cluster.nodes = [up_node, down_node]
+    reporter.GOSSIP_STATUSES_FILTER_OUT = Node.GOSSIP_STATUSES_FILTER_OUT
+    reporter.raft.check_group0_tokenring_consistency.return_value = iter([])
+    reporter.get_nodes_status.return_value = {
+        up_node: {"status": "UN", "dc": "datacenter1"},
+        down_node: {"status": "DN", "dc": "datacenter1"},
+    }
+    # a stopped node keeps its last gossip STATUS (NORMAL) while nodetool status reports it DN
+    reporter.get_gossip_info.return_value = {
+        node: {"schema": AGREED_SCHEMA_VERSION, "status": "NORMAL", "dc": "datacenter1"}
+        for node in (up_node, down_node)
+    }
+    reporter.get_peers_info.return_value = {node: _peers_entry(AGREED_SCHEMA_VERSION) for node in (up_node, down_node)}
+
+    events = list(BaseNode.node_health_events(reporter))
+
+    assert [event.severity for event in events] == expected_severities

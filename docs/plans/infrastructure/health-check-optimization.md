@@ -486,19 +486,20 @@ nemesis over the nodes that are not under disruption, and the checks that were
 being silently skipped along with it — the running-nemesis count check and
 partition validation — run again.
 
-**Configuration**:
-```yaml
-cluster_health_check_exclude_running_nemesis: true  # default: true
-```
+**Configuration**: none. A switch to check every node again would make the gate
+fail on a parallel runner's own disruption, and under a single nemesis only
+background-helper nodes are marked at gate time. `cluster_health_check: false`
+stays the way to turn the gate off.
 
 **Definition of Done**:
-- [ ] Nodes marked as running a nemesis are not themselves checked
-- [ ] Those nodes reported as down by others does not fail the gate
-- [ ] The gate runs with more than one nemesis active
-- [ ] Running-nemesis count check and partition validation run under parallel nemesis
-- [ ] Setting the parameter to `false` restores checking every node
-- [ ] Parameter documented and default added
-- [ ] Unit tests cover exclusion, tolerance, and the parallel-nemesis path
+- [x] Nodes marked as running a nemesis are not themselves checked
+- [x] Those nodes reported as down by others does not fail the gate
+- [x] The gate runs with more than one nemesis active
+- [x] Running-nemesis count check and partition validation run under parallel nemesis
+- [x] Unit tests cover exclusion, tolerance, and the parallel-nemesis path
+
+The measure for this phase is that the gate runs under parallel nemesis, not a
+speed-up: there is no baseline to compare with, as these tests had no gate.
 
 ---
 
@@ -573,10 +574,10 @@ per mode must show that unselected operations are never issued.
 
 **Performance.** Phase 3 establishes the baseline. A healthy run never retries,
 so Phase 4 documents its worst-case cost from the retry budget, next to the
-old one. Phase 5 reports its measured cost against the baseline
-on the same cluster shape. Measure at least: total gate wall-clock,
+old one. Phase 5 adds a gate where parallel-nemesis tests had none, so it has
+no baseline to beat: it reports the cost of the gates it adds (wall-clock per
+gate and retry counts). Measure at least: total gate wall-clock,
 per-operation time, retry counts, and the waiting-versus-working split.
-
 **Correctness.** A node made genuinely unavailable outside of a nemesis must
 still fail the gate at every phase. A simulated disagreement about cluster
 membership must still be detected in `full` and `basic` modes.

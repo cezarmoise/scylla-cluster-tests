@@ -5,7 +5,7 @@ The partition-range attributes are read unconditionally by the delete nemesis
 data_validation configures no validated range at all.
 """
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -66,3 +66,24 @@ def test_partition_range_attributes_are_always_defined(max_partitions, partition
     attrs = build_attrs(max_partitions=max_partitions, partition_range=partition_range)
 
     assert attrs.non_validated_partitions == int(max_partitions) - attrs.partition_end_range
+
+
+def test_partition_info_skips_coordinators_under_nemesis():
+    """A parallel nemesis may hold the first DB node down: partition info goes through a node not under nemesis."""
+    attrs = build_attrs()
+    nodes = [MagicMock(running_nemesis="disrupt_hard_reboot_node"), MagicMock(running_nemesis=None)]
+    attrs.tester.db_cluster.nodes = nodes
+    attrs.tester.db_cluster.cql_connection_patient.side_effect = RuntimeError("stop after the connect")
+
+    with patch("sdcm.utils.database_query_utils.TestFrameworkEvent"):
+        assert attrs.collect_partitions_info() is None
+    assert attrs.tester.db_cluster.cql_connection_patient.call_args.kwargs["node"] is nodes[1]
+
+
+def test_partition_info_not_collected_when_every_node_is_under_nemesis():
+    """With every DB node under nemesis there is no coordinator: nothing is queried and no ERROR is published."""
+    attrs = build_attrs()
+    attrs.tester.db_cluster.nodes = [MagicMock(running_nemesis="disrupt_hard_reboot_node")]
+
+    assert attrs.collect_partitions_info() is None
+    attrs.tester.db_cluster.cql_connection_patient.assert_not_called()

@@ -175,15 +175,38 @@ def test_health_check_disabled(mock_event_cls, mock_timeout, cluster_instance, s
 
 @patch("sdcm.cluster.adaptive_timeout")
 @patch("sdcm.cluster.ClusterHealthValidatorEvent")
-def test_parallel_nemesis_skips_health_check(mock_event_cls, mock_timeout, cluster_instance, setup_params):
-    """When nemesis_count > 1, health checks are skipped."""
+def test_parallel_nemesis_checks_only_nodes_not_under_nemesis(
+    mock_event_cls, mock_timeout, cluster_instance, setup_params
+):
+    """With 2 nemeses running, the gate checks the other nodes, then the nemesis count and the partitions."""
     setup_params(parallel_workers=5)
     cluster_instance.nemesis_count = 2
+    cluster_instance.nodes[1].running_nemesis = "disrupt_stop_start_scylla_server"
+    cluster_instance.nodes[3].running_nemesis = "disrupt_kill_scylla"
+    partitions_attrs = cluster_instance.test_config.tester_obj.return_value.partitions_attrs = MagicMock()
+
+    cluster_instance.check_cluster_health()
+
+    checked = {node.name for node in cluster_instance.nodes if node.check_node_health.called}
+    assert checked == {"node-0", "node-2", "node-4"}
+    cluster_instance.check_nodes_running_nemesis_count.assert_called_once_with()
+    partitions_attrs.validate_rows_per_partitions.assert_called_once_with()
+
+
+@patch("sdcm.cluster.adaptive_timeout")
+@patch("sdcm.cluster.ClusterHealthValidatorEvent")
+def test_all_nodes_under_nemesis_checks_no_node(mock_event_cls, mock_timeout, cluster_instance, setup_params):
+    """With every node under nemesis no node is checked, and the nemesis count is still checked."""
+    setup_params(parallel_workers=5)
+    for node in cluster_instance.nodes:
+        node.running_nemesis = "disrupt_rolling_restart_cluster"
 
     cluster_instance.check_cluster_health()
 
     for node in cluster_instance.nodes:
         node.check_node_health.assert_not_called()
+    mock_timeout.assert_not_called()
+    cluster_instance.check_nodes_running_nemesis_count.assert_called_once_with()
 
 
 @pytest.mark.parametrize(
@@ -215,7 +238,7 @@ def test_parallel_workers_bounds_checking(mock_event_cls, mock_timeout, cluster_
 @patch("sdcm.cluster.time.sleep")
 def test_check_node_health_backs_off_and_publishes_on_last_attempt(mock_sleep):
     """A node that never agrees is tried 12 times with 1/2/4/8/15... s between attempts; only the last attempt publishes."""
-    node = MagicMock()
+    node = MagicMock(running_nemesis=None)
     failing_events = [MagicMock() for _ in range(12)]
     node.node_health_events.side_effect = [iter([event]) for event in failing_events]
 
@@ -306,7 +329,7 @@ def test_problem_on_the_reporting_node_is_still_retried_per_node(
 @patch("sdcm.cluster.time.sleep")
 def test_check_node_health_stops_retrying_once_another_node_settles_the_subject(mock_sleep):
     """A reporter mid-retry on X stops sleeping as soon as another reporter confirms X down."""
-    node = MagicMock()
+    node = MagicMock(running_nemesis=None)
     down_node = MagicMock(name="X")
     confirmed_down = set()
     events = []
@@ -330,7 +353,7 @@ def test_check_node_health_stops_retrying_once_another_node_settles_the_subject(
 @patch("sdcm.cluster.time.sleep")
 def test_check_node_health_condition_that_clears_mid_retry_is_not_settled(mock_sleep):
     """X comes back after three attempts: nothing is published and X is not recorded as down."""
-    node = MagicMock()
+    node = MagicMock(running_nemesis=None)
     down_node = MagicMock(name="X")
     _use_real_check_node_health(node, [down_node], [down_node], [down_node], [])
     confirmed_down = set()
@@ -344,9 +367,41 @@ def test_check_node_health_condition_that_clears_mid_retry_is_not_settled(mock_s
 @patch("sdcm.cluster.time.sleep")
 def test_check_node_health_without_a_gate_record_keeps_the_full_retry(mock_sleep):
     """Callers outside the gate (upgrade and artifacts tests) pass no record and retry as before."""
-    node = MagicMock()
+    node = MagicMock(running_nemesis=None)
     _use_real_check_node_health(node, [MagicMock(name="X")])
 
     BaseNode.check_node_health(node)
 
     assert [call.args[0] for call in mock_sleep.call_args_list] == ONE_RETRY_BUDGET
+
+
+def test_check_node_health_of_a_node_under_nemesis_logs_the_skip(caplog):
+    """A direct call on a node under nemesis checks nothing and says so, not "Node is healthy"."""
+    node = MagicMock(running_nemesis="disrupt_stop_start_scylla_server")
+    node.name = "node-1"
+
+    with caplog.at_level(logging.DEBUG, logger="sdcm.cluster"):
+        BaseNode.check_node_health(node)
+
+    node.node_health_events.assert_not_called()
+    assert "Skip the health check of node `node-1': it is under nemesis disrupt_stop_start_scylla_server" in caplog.text
+    assert "is healthy" not in caplog.text
+
+
+@patch("sdcm.cluster.time.sleep")
+def test_check_node_health_stops_when_a_parallel_nemesis_takes_the_node(mock_sleep):
+    """A node taken by a parallel nemesis mid-retry stops retrying and publishes nothing."""
+    node = MagicMock(running_nemesis=None)
+    event = _event()
+
+    def next_events():
+        node.running_nemesis = "disrupt_hard_reboot_node"  # taken right after this attempt
+        return iter([event])
+
+    node.node_health_events.side_effect = next_events
+
+    BaseNode.check_node_health(node)
+
+    assert node.node_health_events.call_count == 1
+    assert [call.args[0] for call in mock_sleep.call_args_list] == [1]
+    event.publish.assert_not_called()
