@@ -1,0 +1,5 @@
+# `test_frequent_backups_mixed_instances` adds these nodes first, round-robin over the racks
+nemesis_add_node_cnt: 3
+nemesis_grow_shrink_instance_type: 'i8g.large'
+
+user_prefix: scylla-api-frequent-backup-mixed
