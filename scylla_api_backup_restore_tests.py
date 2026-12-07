@@ -62,6 +62,10 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
     def api_node(self):
         return self.db_cluster.data_nodes[0]
 
+    def get_all_dcs_names(self) -> set[str]:
+        """DCs from `nodetool status` on api_node: a node joining or leaving in a nemesis may refuse `nodetool info`."""
+        return set(self.db_cluster.get_nodetool_status(verification_node=self.api_node))
+
     @cached_property
     def location(self) -> str:
         return self.locations[0]
@@ -72,7 +76,8 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
 
     @property
     def keyspaces(self) -> list[str]:
-        return self.db_cluster.get_test_keyspaces()
+        # not every test keyspace: nemeses create and drop their own
+        return [KEYSPACE]
 
     @cached_property
     def snapshot(self) -> SnapshotData:
@@ -615,6 +620,26 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
         self._send_restore_results(restore_time, repair_time, label=label)
         self._verify_data_on_each_node()
 
+    def _frequent_backups(self) -> None:
+        """Baseline backup cycle, then `mgmt_frequent_backup_cycles` of new data and a backup cycle, to one prefix.
+
+        Log the snapshot entry of the last backup, for `test_restore`.
+        """
+        prefix = self._new_prefix("frequent")
+        self._backup_cycle("baseline", prefix)
+
+        chunk_size = self.params.get("mgmt_frequent_backup_chunk_size")
+        chunk_rows = self._gb_to_rows_per_table(chunk_size)
+        last_row = self.rows_per_table
+        for cycle in range(1, self.params.get("mgmt_frequent_backup_cycles") + 1):
+            self.log.info("Write chunk %s of %s GB", cycle, chunk_size)
+            self.run_and_verify_stress_in_threads(
+                cs_cmds=self._cs_write_cmds(last_row + 1, last_row + chunk_rows), stop_on_failure=True
+            )
+            last_row += chunk_rows
+            tag, backup_time = self._backup_cycle(f"cycle_{cycle}", prefix)
+        self._send_snapshot_details(tag, prefix, backup_time, num_of_rows=last_row)
+
     def test_backup(self):
         """Single copy backup: compare keyspace size on disk with size on bucket and measure backup duration.
 
@@ -683,20 +708,7 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
         4. Log the snapshot entry of the last backup, for `test_restore`.
         """
         self._write_data()
-        prefix = self._new_prefix("frequent")
-        self._backup_cycle("baseline", prefix)
-
-        chunk_size = self.params.get("mgmt_frequent_backup_chunk_size")
-        chunk_rows = self._gb_to_rows_per_table(chunk_size)
-        last_row = self.rows_per_table
-        for cycle in range(1, self.params.get("mgmt_frequent_backup_cycles") + 1):
-            self.log.info("Write chunk %s of %s GB", cycle, chunk_size)
-            self.run_and_verify_stress_in_threads(
-                cs_cmds=self._cs_write_cmds(last_row + 1, last_row + chunk_rows), stop_on_failure=True
-            )
-            last_row += chunk_rows
-            tag, backup_time = self._backup_cycle(f"cycle_{cycle}", prefix)
-        self._send_snapshot_details(tag, prefix, backup_time, num_of_rows=last_row)
+        self._frequent_backups()
 
     def test_frequent_backups_mixed_instances(self):
         """`test_frequent_backups` on a cluster of mixed instance types.
@@ -715,3 +727,14 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
         )
         self.db_cluster.wait_for_nodes_up_and_normal(nodes=new_nodes)
         self.test_frequent_backups()
+
+    def test_frequent_backups_with_nemesis(self):
+        """`test_frequent_backups` with the nemeses of `nemesis_class_name` and `nemesis_selector` running.
+
+        The nemeses start after the initial write. `api_node`, which runs repair and backup, is never their target.
+        """
+        self._write_data()
+        self.nemesis_allocator.set_running_nemesis(self.api_node, "scylla_api_backup")
+        self.db_cluster.add_nemesis(nemesis=self.get_nemesis_class(), tester_obj=self)
+        self.db_cluster.start_nemesis()
+        self._frequent_backups()

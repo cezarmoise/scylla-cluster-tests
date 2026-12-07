@@ -1,0 +1,13 @@
+# `test_frequent_backups_with_nemesis`: disruptive and repair nemeses during the backup cycles
+# about 16 backups in 4 hours: smaller dataset and chunks
+mgmt_prepare_snapshot_size: 200  # GB
+mgmt_frequent_backup_cycles: 16
+mgmt_frequent_backup_chunk_size: 10
+
+nemesis_class_name: 'SisyphusMonkey'
+nemesis_selector: >-
+  StopStartMonkey or SoftRebootNodeMonkey or HardRebootNodeMonkey or ScyllaKillMonkey
+  or NodeTerminateAndReplace or MemoryStressMonkey or RestartThenRepairNodeMonkey or NoCorruptRepairMonkey
+nemesis_interval: 5
+
+user_prefix: scylla-api-frequent-backup-disruptive

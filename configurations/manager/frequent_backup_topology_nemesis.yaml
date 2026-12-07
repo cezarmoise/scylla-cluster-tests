@@ -1,0 +1,13 @@
+# `test_frequent_backups_with_nemesis`: topology changes during the backup cycles
+n_db_nodes: 6
+
+nemesis_class_name: 'SisyphusMonkey'
+nemesis_selector: 'DecommissionMonkey or GrowShrinkClusterNemesis'
+nemesis_interval: 5
+
+user_prefix: scylla-api-frequent-backup-topology
+
+# let backups overlap the topology changes: no wait for the compactions they start,
+# and Scylla sizes the tablets, so they can split while nodes join and leave
+mgmt_flush_and_wait_for_compactions: false
+mgmt_tablet_count: null
