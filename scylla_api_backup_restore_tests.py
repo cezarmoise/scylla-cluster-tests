@@ -32,7 +32,7 @@ from sdcm.argus_results import (
     send_manager_benchmark_results_to_argus,
     send_manager_snapshot_details_to_argus,
 )
-from sdcm.cluster import HOUR_IN_SEC
+from sdcm.cluster import HOUR_IN_SEC, MAX_TIME_WAIT_FOR_NEW_NODE_UP
 from sdcm.mgmt.operations import ManagerTestFunctionsMixIn, SnapshotData
 from sdcm.rest.remote_curl_client import RemoteCurlClient
 from sdcm.sct_events.system import TestFrameworkEvent
@@ -697,3 +697,21 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
             last_row += chunk_rows
             tag, backup_time = self._backup_cycle(f"cycle_{cycle}", prefix)
         self._send_snapshot_details(tag, prefix, backup_time, num_of_rows=last_row)
+
+    def test_frequent_backups_mixed_instances(self):
+        """`test_frequent_backups` on a cluster of mixed instance types.
+
+        First adds `nemesis_add_node_cnt` nodes of `nemesis_grow_shrink_instance_type`, round-robin over the racks.
+        """
+        new_nodes = self.db_cluster.add_nodes(
+            count=self.params.get("nemesis_add_node_cnt"),
+            instance_type=self.params.get("nemesis_grow_shrink_instance_type"),
+            enable_auto_bootstrap=True,
+            rack=None,
+        )
+        self.monitors.reconfigure_scylla_monitoring()
+        self.db_cluster.wait_for_init(
+            node_list=new_nodes, timeout=MAX_TIME_WAIT_FOR_NEW_NODE_UP, check_node_health=False
+        )
+        self.db_cluster.wait_for_nodes_up_and_normal(nodes=new_nodes)
+        self.test_frequent_backups()
