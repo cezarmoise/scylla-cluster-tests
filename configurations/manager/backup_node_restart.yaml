@@ -1,0 +1,5 @@
+# `test_backup_*_restart`, `test_backup_*_kill` and `test_backup_node_stop_start`: one 500 GB write, all of it repaired,
+# like the data of the baseline backup of `test_frequent_backups`
+mgmt_backup_repaired_percent: 100
+
+user_prefix: scylla-api-backup-restart

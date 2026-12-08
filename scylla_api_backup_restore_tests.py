@@ -35,6 +35,9 @@ from sdcm.argus_results import (
 from sdcm.cluster import HOUR_IN_SEC, MAX_TIME_WAIT_FOR_NEW_NODE_UP
 from sdcm.mgmt.operations import ManagerTestFunctionsMixIn, SnapshotData
 from sdcm.rest.remote_curl_client import RemoteCurlClient
+from sdcm.sct_events.database import DatabaseLogEvent
+from sdcm.sct_events.filters import DbEventsFilter
+from sdcm.sct_events.group_common_events import suppress_expected_unavailability_errors
 from sdcm.sct_events.system import TestFrameworkEvent
 from sdcm.utils.cluster_tools import flush_nodes
 from sdcm.utils.common import clear_snapshots
@@ -45,6 +48,8 @@ TASK_TIMEOUT = 200000
 TABLE_PROFILE_TEMPLATE = "data_dir/cs_scylla_api_backup_restore_table.yaml"
 KEYSPACE = "keyspace1"  # of TABLE_PROFILE_TEMPLATE
 CS_THREADS_PER_LOADER = 500
+# 3 i8ge.xlarge nodes, the 500 GB baseline backup of `test_frequent_backups` took 251 seconds
+BACKUP_SECONDS_PER_GB = 0.5
 
 
 class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
@@ -640,6 +645,58 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
             tag, backup_time = self._backup_cycle(f"cycle_{cycle}", prefix)
         self._send_snapshot_details(tag, prefix, backup_time, num_of_rows=last_row)
 
+    def _backup_with_restart(self, node, how: Literal["restart", "kill", "stop_start"] = "restart") -> None:
+        """Write the dataset, restart Scylla on `node` halfway through a backup, then run it again.
+
+        A graceful `restart` lets `node` finish its uploads while shutting down, `kill` (kill -9) cuts them off.
+        `stop_start` stops and starts the instance: the local disks and the snapshot on them are lost,
+        `node` replaces itself.
+        The second run uses the same snapshot tag and prefix, so it uploads only what the first one did not.
+        """
+        self._write_data()
+        snapshot_tag = f"sct_scylla_api_restart_{int(time.time())}"
+        prefix = self._new_prefix("restart")
+        with ExecutionTimer() as timer:
+            task_id = self._start_cluster_backup(snapshot_tag, prefix)
+            time.sleep(self.params.get("mgmt_prepare_snapshot_size") * BACKUP_SECONDS_PER_GB / 2)
+            with (
+                # the backup coordinator logs the failed RPC to the restarted node as an error
+                DbEventsFilter(db_event=DatabaseLogEvent.DATABASE_ERROR, line="Exception requesting backup of"),
+                # a node shutting down still uploads, but can't mark sstables as uploaded: messaging is down
+                DbEventsFilter(db_event=DatabaseLogEvent.DATABASE_ERROR, line="Error marking .* as uploaded"),
+            ):
+                if how == "kill":
+                    self.log.info("Kill Scylla on %s during backup task %s", node.name, task_id)
+                    node.remoter.sudo("pkill -9 -x scylla", ignore_status=True)
+                    # systemd starts Scylla again
+                    node.wait_db_down(check_interval=2)
+                    node.wait_db_up(timeout=HOUR_IN_SEC)
+                elif how == "stop_start":
+                    self.log.info("Stop and start the instance of %s during backup task %s", node.name, task_id)
+                    with suppress_expected_unavailability_errors():
+                        node.restart()
+                    node.wait_node_fully_start(timeout=8 * HOUR_IN_SEC)
+                else:
+                    self.log.info("Restart Scylla on %s during backup task %s", node.name, task_id)
+                    node.restart_scylla_server()
+                try:
+                    status = self._wait_for_task(task_id, step=5)
+                except AssertionError as error:
+                    # a task lives only in the memory of the node it was started on
+                    if "not found" not in str(error):
+                        raise
+                    status = None
+            self.log.info("Backup task %s after the restart of %s: %s", task_id, node.name, status)
+            self._get_prefix_size_on_bucket(prefix)
+            if status and status["state"] == "done":
+                self._report_error(f"Backup task {task_id} finished despite the restart of {node.name}: {status}")
+            else:
+                self.log.info("Run backup %s again to %s", snapshot_tag, prefix)
+                with ExecutionTimer() as rerun_timer:
+                    self._assert_task_done(self._start_cluster_backup(snapshot_tag, prefix), step=5)
+                self.log.info("Second backup run took %s seconds", int(rerun_timer.duration.total_seconds()))
+        self._send_snapshot_details(snapshot_tag, prefix, int(timer.duration.total_seconds()))
+
     def test_backup(self):
         """Single copy backup: compare keyspace size on disk with size on bucket and measure backup duration.
 
@@ -693,6 +750,29 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
         self._abort_task_in_progress(task_ids[0])
         self._wait_for_tasks(dict.fromkeys(task_ids[1:]), timeout=self.snapshot.exp_timeout)
         self._restore_and_verify(label="after abort")
+
+    def test_backup_node_restart(self):
+        """Restart a node other than `api_node` halfway through a backup, run the backup again with the same tag."""
+        self._backup_with_restart(self.db_cluster.data_nodes[2])
+
+    def test_backup_api_node_restart(self):
+        """Restart `api_node`, the backup coordinator, halfway through a backup, run the backup again with the same tag."""
+        self._backup_with_restart(self.api_node)
+
+    def test_backup_node_kill(self):
+        """Kill -9 Scylla on a node other than `api_node` halfway through a backup, run the backup again."""
+        self._backup_with_restart(self.db_cluster.data_nodes[2], how="kill")
+
+    def test_backup_api_node_kill(self):
+        """Kill -9 Scylla on `api_node`, the backup coordinator, halfway through a backup, run the backup again."""
+        self._backup_with_restart(self.api_node, how="kill")
+
+    def test_backup_node_stop_start(self):
+        """Stop and start the instance of a node other than `api_node` halfway through a backup, run the backup again.
+
+        Like `RestartThenRepairNodeMonkey`: the node loses its local disks, its snapshot with them, and replaces itself.
+        """
+        self._backup_with_restart(self.db_cluster.data_nodes[2], how="stop_start")
 
     def test_frequent_backups(self):
         """Single copy backups to one prefix after each chunk of new data, each after incremental repair.
