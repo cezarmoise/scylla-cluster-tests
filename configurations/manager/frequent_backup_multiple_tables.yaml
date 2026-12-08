@@ -1,0 +1,8 @@
+# `mgmt_prepare_snapshot_size` and each chunk split between 10 tables of keyspace1
+user_profile_table_count: 10
+# 160 tablets in total, 3-6 GiB each for 50-100 GB per table
+mgmt_tablet_count: 16
+# c-s runs one command per table: 2 per loader
+n_loaders: 5
+
+user_prefix: scylla-api-frequent-backup-tables
