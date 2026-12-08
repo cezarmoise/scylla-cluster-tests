@@ -2142,7 +2142,10 @@ class NemesisRunner:
 
             Called only for those, since a '-cf' snapshot takes its tables from the command.
             """
-            ks_cf = self.cluster.get_any_ks_cf_list(db_node=self.target_node, filter_empty_tables=False)
+            # keyspace and full snapshots also take the "<table>$paxos" tables
+            ks_cf = self.cluster.get_any_ks_cf_list(
+                db_node=self.target_node, filter_empty_tables=False, filter_out_paxos_tables=False
+            )
             # remove quotes from keyspace or column family, since output of `nodetool listsnapshots` isn't returning them quoted
             ks_cf = [k_c.replace('"', "") for k_c in ks_cf]
             # scylla doesn't snapshot virtual tables (scylladb/scylladb@24589cf00cf8), and they have no data folder
