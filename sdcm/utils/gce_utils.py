@@ -879,6 +879,25 @@ def gce_operation_poll_retry(
     )
 
 
+def describe_gce_operation(operation: ExtendedOperation) -> str:
+    """Name a GCE operation, its last known status and the gcloud command that shows its error details."""
+    status = getattr(operation.status, "name", operation.status)
+    # `zone`/`region` hold the full resource URL; global operations have neither.
+    if zone := getattr(operation, "zone", ""):
+        scope = f"--zone {zone.rsplit('/', 1)[-1]}"
+    elif region := getattr(operation, "region", ""):
+        scope = f"--region {region.rsplit('/', 1)[-1]}"
+    else:
+        scope = "--global"
+    # The reader's default gcloud project is usually not the one SCT ran in.
+    if project := re.search(r"/projects/([^/]+)/", getattr(operation, "self_link", "")):
+        scope += f" --project {project.group(1)}"
+    return (
+        f"GCE operation {operation.name} was {status}, "
+        f"see `gcloud compute operations describe {operation.name} {scope}`"
+    )
+
+
 def wait_for_extended_operation(
     operation: ExtendedOperation, verbose_name: str = "operation", timeout: int = 300
 ) -> Any:
@@ -901,12 +920,15 @@ def wait_for_extended_operation(
         Whatever the operation.result() returns.
 
     Raises:
-        This method will raise the exception received from `operation.exception()`
-        or RuntimeError if there is no exception set, but there is an `error_code`
-        set for the `operation`.
+        An operation that ends with an error code raises the matching GCE API error
+        (e.g. `InternalServerError` for "500 BACKEND_ERROR").
 
         In case of an operation taking longer than `timeout` seconds to complete,
-        a `concurrent.futures.TimeoutError` will be raised.
+        a `TimeoutError` will be raised.
+
+        A GCE API error or a timeout names the operation, its last polled status and the
+        `gcloud compute operations describe` command that shows its error details, see
+        `describe_gce_operation()`.
 
         Transient GCE API errors hit while polling the operation (429, 5xx) are retried with
         exponential backoff and do not fail the call, see `gce_operation_poll_retry()`.
@@ -925,23 +947,27 @@ def wait_for_extended_operation(
     try:
         result = operation.result(timeout=timeout, retry=gce_operation_poll_retry(timeout, _on_transient_error))
     except TimeoutError as exc:
-        # An exhausted poll retry surfaces as a plain timeout, which hides the actual GCE error - restate it.
+        # api_core's own message names neither the operation nor where it runs, so the GCE-side cause
+        # (e.g. a BACKEND_ERROR that only shows in the audit log) could not be looked up - restate it.
+        message = f"{verbose_name} did not complete within {timeout} seconds; {describe_gce_operation(operation)}"
+        # An exhausted poll retry surfaces as a plain timeout, which hides the actual GCE error.
         if transient_errors:
-            raise TimeoutError(
-                f"{verbose_name} did not complete within {timeout} seconds: polling it hit "
-                f"{len(transient_errors)} transient GCE API error(s), the last one was: {transient_errors[-1]}"
-            ) from exc
+            message += (
+                f"; polling it hit {len(transient_errors)} transient GCE API error(s), "
+                f"the last one was: {transient_errors[-1]}"
+            )
+        raise TimeoutError(message) from exc
+    except google.api_core.exceptions.GoogleAPICallError as exc:
+        # An operation that ends with an error code (e.g. "500 BACKEND_ERROR") is raised here by
+        # `result()`, with only GCE's error text. The classifiers in sdcm/provision/gce/capacity_errors.py
+        # match substrings of it, so appending keeps them working.
+        exc.message = f"{exc.message}; {describe_gce_operation(operation)}"
         raise
 
     if transient_errors:
         LOGGER.info(
             "%s completed after %s transient GCE API error(s) while polling", verbose_name, len(transient_errors)
         )
-
-    if operation.error_code:
-        LOGGER.debug("Error during %s: [Code: %s]: %s", verbose_name, operation.error_code, operation.error_message)
-        LOGGER.debug("Operation ID: %s", operation.name)
-        raise operation.exception() or RuntimeError(operation.error_message)
 
     if operation.warnings:
         LOGGER.debug("Warnings during %s:", verbose_name)
