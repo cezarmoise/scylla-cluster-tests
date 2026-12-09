@@ -1,0 +1,2 @@
+# on top of `frequent_backup_overwrite.yaml`: mixed load, 3 reads per write, same write rate
+mgmt_frequent_backup_reads_per_write: 3

@@ -4,7 +4,7 @@
 
 Scylla Manager server and agent: versions, repos and backup/restore settings.
 
-**32 options.**
+**33 options.**
 
 
 <a id="backup_bucket_backend"></a>
@@ -168,6 +168,17 @@ Number of [`mgmt_frequent_backup_chunk_size`](#mgmt_frequent_backup_chunk_size) 
 GB of new data written before each backup of the Scylla API frequent backups test
 
 **default:** 100
+
+**type:** int
+
+
+<a id="mgmt_frequent_backup_reads_per_write"></a>
+
+## **mgmt_frequent_backup_reads_per_write** / SCT_MGMT_FREQUENT_BACKUP_READS_PER_WRITE
+
+Reads per write of the overwrite load of the Scylla API frequent backups test under load, on top of its write rate. 0: write only
+
+**default:** 0
 
 **type:** int
 

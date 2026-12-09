@@ -88,6 +88,11 @@ class ManagerConfigMixin(BaseModel):
         ge=1,
         description="GB of new data written before each backup of the Scylla API frequent backups test",
     )
+    mgmt_frequent_backup_reads_per_write: int = SctField(
+        ge=0,
+        description="Reads per write of the overwrite load of the Scylla API frequent backups test under load, "
+        "on top of its write rate. 0: write only",
+    )
     mgmt_nodetool_refresh_flags: String = SctField(
         description="Nodetool refresh extra options like --load-and-stream or --primary-replica-only",
     )
