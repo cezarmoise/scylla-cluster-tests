@@ -50,6 +50,8 @@ KEYSPACE = "keyspace1"  # of TABLE_PROFILE_TEMPLATE
 CS_THREADS_PER_LOADER = 500
 # 3 i8ge.xlarge nodes, the 500 GB baseline backup of `test_frequent_backups` took 251 seconds
 BACKUP_SECONDS_PER_GB = 0.5
+# `test_frequent_backups_overwrite`: load overwriting this % of `mgmt_prepare_snapshot_size` per hour
+OVERWRITE_PERCENT_PER_HOUR = 4
 
 
 class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
@@ -391,6 +393,23 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
                     f"-mode cql3 native -rate threads={threads} -pop seq={start}..{end}"
                 )
         return cmds
+
+    def _cs_overwrite_cmds(self, duration_minutes: int) -> list[str]:
+        """C-S commands overwriting `OVERWRITE_PERCENT_PER_HOUR` of the rows of every table per hour.
+
+        Keys are Gauss distributed over the rows written by `_write_data`. Commands split like `_cs_write_cmds`.
+        """
+        rows = self.rows_per_table
+        chunks = max(1, self._get_total_loaders() // len(self.table_profiles))
+        threads = self._cs_threads(chunks * len(self.table_profiles))
+        throttle = max(1, rows * OVERWRITE_PERCENT_PER_HOUR // 100 // HOUR_IN_SEC // chunks)
+        return [
+            f"cassandra-stress user profile={profile} 'ops(insert=1)' cl=QUORUM duration={duration_minutes}m "
+            f"-mode cql3 native -rate 'threads={threads} throttle={throttle}/s' "
+            f"-pop 'dist=gauss(1..{rows},{rows // 2},{rows // 20})'"
+            for profile in self.table_profiles.values()
+            for _ in range(chunks)
+        ]
 
     def _start_cluster_backup(self, snapshot_tag: str, prefix: str) -> str:
         """Start cluster backup, the snapshot is created by Scylla. Return the task id."""
@@ -789,6 +808,37 @@ class ScyllaApiBackupRestoreTests(ManagerTestFunctionsMixIn):
         """
         self._write_data()
         self._frequent_backups()
+
+    def test_frequent_backups_overwrite(self):
+        """Hourly single copy backups to one prefix, under a load overwriting existing rows.
+
+        Steps:
+        1. Write `mgmt_prepare_snapshot_size` GB, unrepaired (`mgmt_backup_repaired_percent: 0`).
+        2. Start a load overwriting `OVERWRITE_PERCENT_PER_HOUR` of the rows per hour, Gauss distributed.
+        3. Backup cycle (see `test_frequent_backups`) right away, then `mgmt_frequent_backup_cycles` more,
+           one per hour, start to start.
+        4. Stop the load, log the snapshot entry of the last backup, for `test_restore`.
+        """
+        self._write_data()
+        cycles = self.params.get("mgmt_frequent_backup_cycles")
+        # outlasts the last backup, killed after it
+        load = [
+            self.run_stress_thread(stress_cmd=cmd, round_robin=True)
+            for cmd in self._cs_overwrite_cmds(duration_minutes=(cycles + 2) * 60)
+        ]
+        prefix = self._new_prefix("overwrite")
+        start = time.time()
+        for cycle in range(cycles + 1):
+            if (delay := start + cycle * HOUR_IN_SEC - time.time()) > 0:
+                self.log.info("Wait %s seconds for backup cycle %s", int(delay), cycle)
+                time.sleep(delay)
+            elif cycle:
+                self.log.warning("Backup cycle %s starts %s seconds late", cycle, int(-delay))
+            tag, backup_time = self._backup_cycle(f"cycle_{cycle}" if cycle else "baseline", prefix)
+        self.log.info("Stop the overwrite load")
+        for thread in load:
+            thread.kill()
+        self._send_snapshot_details(tag, prefix, backup_time)
 
     def test_frequent_backups_mixed_instances(self):
         """`test_frequent_backups` on a cluster of mixed instance types.
