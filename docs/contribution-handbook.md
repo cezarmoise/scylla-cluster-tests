@@ -478,6 +478,13 @@ as `jenkins-pipelines/oss/artifacts/artifacts-{ami,centos9,ubuntu2204}.jenkinsfi
 reporting its own `jenkins/provision_artifacts-*` status. The generic `test-provision` label
 does not run them. Renovate adds it to scylla-doctor bumps, as those tests run scylla-doctor.
 
+`test-provision-scylla-master` runs the `aws`, `gce`, `azure` and `vs-aws` provision tests on the
+Scylla master nightly (`master:latest`) instead of the latest release, on every push. It runs no
+test by itself: add it next to `test-provision` or `test-provision-<backend>`. Use it when the
+latest release has a bug that is already fixed on master. An explicit `scylla_version` build
+parameter still wins. `oci`, `docker` and `vs-docker` always run master; the other backends keep
+the latest release (minicloud needs a published image).
+
 ### 4.2 GitHub Actions
 
 Beyond Jenkins, several GitHub Actions workflows handle automation. The goal is to
@@ -561,6 +568,7 @@ PR metadata.
 |---------------|--------|---------|
 | **Backport** | `backport/none`, `backport/X.Y` | Required on every PR to `master` (see section 3.2) |
 | **Provision tests** | `test-provision`, `test-provision-<backend>`, `test-provision-<backend>-reuse` | Trigger backend-specific provision tests |
+| **Provision version** | `test-provision-scylla-master` | Run the provision tests on Scylla master instead of the latest release |
 | **Integration** | `test-integration` | Trigger integration test suite |
 | **Docker image** | `New Hydra Version` | Build and push a new Hydra Docker image |
 | **macOS** | `test-macos` | Trigger macOS Hydra test |

@@ -9,7 +9,14 @@ def sct_runner_backends = ['aws', 'gce', 'oci', 'docker', 'k8s-local-kind-aws', 
 def artifacts_backends = ['artifacts-ami', 'artifacts-centos9', 'artifacts-ubuntu2204']
 
 def createRunConfiguration(String backend) {
-	def scylla_version = params.scylla_version ?: getLatestScyllaRelease()
+	def scylla_version = params.scylla_version
+	if (!scylla_version) {
+		// `test-provision-scylla-master` swaps the latest-release default for the master nightly where the
+		// backend boots it from scylla_version. OCI and docker already use master, minicloud needs a
+		// published image, and k8s, xcloud and the artifacts tests keep the release.
+		def master_backends = ['aws', 'gce', 'azure', 'vs-aws']
+		scylla_version = (backend in master_backends && pullRequestContainsLabels('test-provision-scylla-master')) ? 'master:latest' : getLatestScyllaRelease()
+	}
 
     def configuration = [
         backend: backend,
