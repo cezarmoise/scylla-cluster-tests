@@ -526,50 +526,6 @@ instances:
     asia-northeast2: 29.169298
     europe-west10: 26.801523
     northamerica-south1: 24.758283
-  spot_price_per_hour:
-    us-west8: 7.788339
-    asia-east2: 11.95334
-    europe-west4: 10.384452
-    us-west3: 8.873432
-    asia-northeast2: 11.948462
-    australia-southeast2: 10.023144
-    europe-central2: 6.597263
-    us-east5: 13.537852
-    europe-west1: 9.00456
-    europe-west9: 3.854867
-    northamerica-south1: 7.278516
-    asia-northeast1: 17.451417
-    us-east4: 13.557833
-    europe-west10: 11.996522
-    europe-southwest1: 7.35154
-    europe-north2: 8.108697
-    me-central2: 5.392562
-    asia-southeast1: 13.48974
-    asia-southeast2: 5.15439
-    me-west1: 3.719275
-    europe-west2: 11.891421
-    europe-west12: 5.171958
-    europe-west8: 7.639175
-    northamerica-northeast2: 9.249013
-    asia-northeast3: 12.327338
-    me-central1: 7.450359
-    europe-west3: 12.067548
-    europe-north1: 6.262397
-    africa-south1: 8.005181
-    us-west2: 9.501279
-    us-central1: 13.596136
-    us-east1: 13.596136
-    us-west1: 13.596136
-    northamerica-northeast1: 4.198373
-    asia-south2: 8.86544
-    europe-west6: 17.849732
-    us-west4: 8.699123
-    southamerica-east1: 13.859039
-    asia-east1: 15.773433
-    us-south1: 6.445868
-    australia-southeast1: 9.085162
-    asia-south1: 7.795683
-    southamerica-west1: 10.7175
 - instance_type: c4-highmem-32-lssd
   family: c4-highmem-lssd
   vcpus: 32
@@ -10797,3 +10753,100 @@ instances:
     us-east5: 12.870779178
     us-central1: 12.870779178
     us-east4: 12.870779178
+- instance_type: z4m-highmem-16
+  family: z4m-highmem-lssd
+  vcpus: 16
+  memory_gb: 122.0
+  local_disk_gb: 14000.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour:
+    us-east4: 3.28711
+    europe-north1: 3.619433
+    us-central1: 3.28711
+  spot_price_per_hour:
+    us-central1: 1.314844
+    europe-north1: 1.44778
+    us-east4: 1.314844
+- instance_type: z4m-highmem-192
+  family: z4m-highmem-lssd
+  vcpus: 192
+  memory_gb: 1488.0
+  local_disk_gb: 168000.0
+  local_disk_count: 12
+  arch: x86_64
+  price_per_hour:
+    us-east4: 39.539832
+    europe-north1: 43.537262
+    us-central1: 39.539832
+  spot_price_per_hour:
+    us-central1: 15.815933
+    europe-north1: 17.414991
+    us-east4: 15.815933
+- instance_type: z4m-highmem-192-cd
+  family: z4m-highmem-lssd
+  vcpus: 192
+  memory_gb: 1488.0
+  local_disk_gb: 168000.0
+  local_disk_count: 12
+  arch: x86_64
+  price_per_hour:
+    us-east4: 39.539832
+    europe-north1: 43.537262
+    us-central1: 39.539832
+  spot_price_per_hour:
+    us-central1: 15.815933
+    europe-north1: 17.414991
+    us-east4: 15.815933
+- instance_type: z4m-highmem-192-metal
+  family: z4m-highmem-lssd
+  vcpus: 192
+  memory_gb: 1536.0
+  local_disk_gb: 168000.0
+  local_disk_count: 12
+  arch: x86_64
+  price_per_hour:
+    us-east4: 39.728856
+    europe-north1: 43.745395
+    us-central1: 39.728856
+- instance_type: z4m-highmem-192-metal-cd
+  family: z4m-highmem-lssd
+  vcpus: 192
+  memory_gb: 1536.0
+  local_disk_gb: 168000.0
+  local_disk_count: 12
+  arch: x86_64
+  price_per_hour:
+    us-east4: 39.728856
+    europe-north1: 43.745395
+    us-central1: 39.728856
+- instance_type: z4m-highmem-32
+  family: z4m-highmem-lssd
+  vcpus: 32
+  memory_gb: 244.0
+  local_disk_gb: 28000.0
+  local_disk_count: 2
+  arch: x86_64
+  price_per_hour:
+    us-east4: 6.57422
+    europe-north1: 7.238866
+    us-central1: 6.57422
+  spot_price_per_hour:
+    us-central1: 2.629688
+    europe-north1: 2.895561
+    us-east4: 2.629688
+- instance_type: z4m-highmem-48
+  family: z4m-highmem-lssd
+  vcpus: 48
+  memory_gb: 366.0
+  local_disk_gb: 42000.0
+  local_disk_count: 3
+  arch: x86_64
+  price_per_hour:
+    us-east4: 9.86133
+    europe-north1: 10.858299
+    us-central1: 9.86133
+  spot_price_per_hour:
+    us-central1: 3.944532
+    europe-north1: 4.343341
+    us-east4: 3.944532

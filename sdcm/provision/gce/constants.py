@@ -24,7 +24,7 @@ DISK_TYPE_HYPERDISK_BALANCED = "hyperdisk-balanced"
 
 # Machine families whose boot disk must be Hyperdisk. GCE rejects every pd-* type
 # on these, so the configured root disk type cannot apply.
-HYPERDISK_ONLY_FAMILIES = frozenset({"n4", "n4a", "c4", "c4a", "c4d", "z3", "z4d"})
+HYPERDISK_ONLY_FAMILIES = frozenset({"n4", "n4a", "c4", "c4a", "c4d", "z3", "z4d", "z4m"})
 
 # Disk interfaces
 DISK_INTERFACE_NVME = "NVME"

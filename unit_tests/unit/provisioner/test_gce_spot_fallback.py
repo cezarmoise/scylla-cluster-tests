@@ -92,6 +92,16 @@ def test_bundled_local_ssd_family_is_never_requested_as_spot(instance_type, pric
     assert not scheduling.instance_termination_action
 
 
+@pytest.mark.parametrize("instance_type", ["z4m-highmem-192-metal", "c4-highmem-288-lssd-metal"])
+def test_bare_metal_spot_is_requested_on_demand(instance_type):
+    """No bare metal type has a spot form, so a spot request is served on-demand instead of failing the insert."""
+    scheduling = build_scheduling(instance_type, PricingModel.SPOT)
+
+    assert scheduling.on_host_maintenance == "TERMINATE"
+    assert scheduling.automatic_restart is False
+    assert not scheduling.provisioning_model
+
+
 def test_e2_keeps_migrate_when_not_spot():
     """On-demand e2 VMs keep the MIGRATE maintenance policy without a provisioning model."""
     scheduling = build_scheduling("e2-standard-8", PricingModel.ON_DEMAND)

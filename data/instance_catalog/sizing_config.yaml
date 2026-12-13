@@ -124,6 +124,7 @@ clouds:
     families:
       - z3
       - z4d
+      - z4m-highmem
       - n2d
       - n2
       - e2

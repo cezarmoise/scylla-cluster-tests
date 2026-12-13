@@ -88,6 +88,8 @@ def test_positive_price_is_kept():
         ("gce", "us-east1", "n2-highmem-32", 2.096224),
         ("gce", "us-central1", "z4d-highmem-16-highlssd", 2.528691507),
         ("gce", "us-east4", "z4d-highmem-16-standardlssd", 2.145129863),
+        # Google's storage-optimized pricing page lists $3.287109973 / 1 hour.
+        ("gce", "us-central1", "z4m-highmem-16", 3.28711),
         ("azure", "eastus", "Standard_L8s_v3", 0.696),
     ],
 )
@@ -739,9 +741,12 @@ def test_xcloud_db_nodes_are_never_priced_at_spot(fake_ec2):
     assert "i4i.4xlarge" not in fake_ec2.calls[0]
 
 
-@pytest.mark.parametrize("db_instance_type", ["z3-highmem-8-highlssd", "z4d-highmem-16-highlssd"])
-def test_gce_bundled_ssd_db_nodes_are_never_priced_at_spot(db_instance_type):
-    """SCT's GCE provisioning requests z3 and z4d on-demand: their bundled local SSD needs MIGRATE."""
+@pytest.mark.parametrize(
+    "db_instance_type",
+    ["z3-highmem-8-highlssd", "z4d-highmem-16-highlssd", "z4m-highmem-192-metal", "c4-highmem-288-lssd-metal"],
+)
+def test_gce_db_types_without_spot_form_are_never_priced_at_spot(db_instance_type):
+    """SCT's GCE provisioning requests z3, z4d and bare metal on-demand: they have no spot form."""
     params = _config(
         cluster_backend="gce",
         gce_datacenter="us-east1",
@@ -771,6 +776,25 @@ def test_gce_z4d_db_nodes_are_priced():
     estimate = estimate_run_cost(params)
     roles = {r.role: r for r in estimate.roles}
     assert roles["db"].rate.price_per_hour == pytest.approx(2.528691507)
+    assert "db" not in estimate.unpriced_roles
+
+
+def test_gce_z4m_db_nodes_are_priced_at_spot():
+    """z4m bundles local SSD like z4d, but supports spot, so a spot run prices it at its spot rate."""
+    params = _config(
+        cluster_backend="gce",
+        gce_datacenter="us-central1",
+        test_duration=60,
+        instance_provision="spot",
+        gce_instance_type_db="z4m-highmem-16",
+        n_db_nodes=3,
+        gce_instance_type_loader="n2-standard-16",
+        n_loaders=1,
+    )
+    estimate = estimate_run_cost(params)
+    db = {r.role: r for r in estimate.roles}["db"]
+    assert (db.rate.is_spot, db.rate.price_per_hour) == (True, pytest.approx(1.314844))
+    assert db.on_demand_rate.price_per_hour == pytest.approx(3.28711)
     assert "db" not in estimate.unpriced_roles
 
 

@@ -37,6 +37,7 @@ from sdcm.utils.gce_machine_types import bundles_local_ssds
         "c4d-highmem-8-lssd",
         "z3-highmem-8-highlssd",
         "z4d-highmem-16-highlssd",
+        "z4m-highmem-16",
     ],
 )
 @pytest.mark.parametrize("configured", ["pd-standard", "pd-balanced", "pd-ssd", None])
@@ -67,6 +68,8 @@ def test_other_families_keep_the_configured_root_disk_type(instance_type, config
         ("z3-highmem-88", True),
         ("z4d-highmem-16-highlssd", True),
         ("z4d-highmem-16-standardlssd", True),
+        ("z4m-highmem-16", True),
+        ("z4m-highmem-192-metal", True),
         ("c4-highmem-8-lssd", True),
         ("c4-highmem-288-lssd-metal", True),
         ("c4a-highmem-4-lssd", True),
@@ -87,6 +90,7 @@ def test_bundles_local_ssds(instance_type, expected):
         ("c4d-highmem-8-lssd", 0),
         ("z3-highmem-88", 0),
         ("z4d-highmem-16-highlssd", 0),
+        ("z4m-highmem-16", 0),
         ("c4-highmem-8", 8),
     ],
 )

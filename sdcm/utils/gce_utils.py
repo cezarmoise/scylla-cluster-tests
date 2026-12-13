@@ -33,7 +33,7 @@ from googleapiclient.discovery import build
 
 from sdcm.keystore import KeyStore
 from sdcm.utils.docker_utils import Container, ContainerManager, DockerClient, DockerException
-from sdcm.utils.gce_machine_types import bundles_local_ssds, is_bundled_local_ssd_family
+from sdcm.utils.gce_machine_types import bundles_local_ssds, is_bare_metal, is_bundled_local_ssd_family
 from sdcm.utils.vm_arch import VmArch
 
 # NOTE: we cannot use neither 'slim' nor 'alpine' versions because we need the 'beta' component be installed.
@@ -1135,6 +1135,12 @@ def create_instance(  # noqa: PLR0913
     if bundles_local_ssds(machine_type):
         # The local SSDs come with the machine type, GCE rejects explicitly requested ones on top
         instance.disks = [disk for disk in disks if "-data-local-ssd-" not in disk.device_name]
+
+    if spot and is_bare_metal(machine_type):
+        LOGGER.warning(
+            "Machine type %s is bare metal, which has no spot form; requesting it on-demand instead", machine_type
+        )
+        spot = False
 
     if is_bundled_local_ssd_family(machine_type):
         # z3 and z4d accept only MIGRATE on host maintenance, which a spot VM cannot have

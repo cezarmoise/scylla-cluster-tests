@@ -44,7 +44,7 @@ from sdcm.utils.cloud_catalog.pricing import (
     catalog_price,
     catalog_spot_price,
 )
-from sdcm.utils.gce_machine_types import is_bundled_local_ssd_family
+from sdcm.utils.gce_machine_types import is_bare_metal, is_bundled_local_ssd_family
 
 if TYPE_CHECKING:
     from sdcm.sct_config import SCTConfiguration
@@ -369,8 +369,8 @@ def estimate_run_cost(config: "SCTConfiguration", duration_minutes: float | None
         if backend == "xcloud" and role in _XCLOUD_MANAGED_ROLES:
             return False
         # GCE types with bundled local SSD (z3, z4d) need on_host_maintenance=MIGRATE, which spot
-        # cannot have, so SCT's GCE provisioning always requests them on-demand.
-        if cloud == "gce" and is_bundled_local_ssd_family(instance_type):
+        # cannot have, and bare metal has no spot form, so SCT's GCE provisioning requests them on-demand.
+        if cloud == "gce" and (is_bundled_local_ssd_family(instance_type) or is_bare_metal(instance_type)):
             return False
         return "spot" in provision_of(role)
 

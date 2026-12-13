@@ -137,3 +137,29 @@ def test_create_instance_bundled_ssd_family_migrates_without_extra_local_ssds(ma
     assert instance.scheduling.on_host_maintenance == "MIGRATE"
     assert not instance.scheduling.provisioning_model
     assert [disk.device_name for disk in instance.disks] == ["boot"]
+
+
+def test_create_instance_z4m_spot_keeps_spot_without_extra_local_ssds() -> None:
+    """z4m bundles its SSDs with no "lssd" in the name, and, unlike z4d, can be spot."""
+    instance = _create_instance_insert_request(
+        "z4m-highmem-16",
+        [
+            compute_v1.AttachedDisk(boot=True, device_name="boot"),
+            compute_v1.AttachedDisk(device_name="test-runner-data-local-ssd-0"),
+        ],
+        spot=True,
+    )
+
+    assert instance.scheduling.on_host_maintenance == "TERMINATE"
+    assert instance.scheduling.provisioning_model == "SPOT"
+    assert [disk.device_name for disk in instance.disks] == ["boot"]
+
+
+def test_create_instance_bare_metal_spot_is_requested_on_demand() -> None:
+    """No bare metal type has a spot form, so create_instance requests it on-demand."""
+    instance = _create_instance_insert_request(
+        "z4m-highmem-192-metal", [compute_v1.AttachedDisk(boot=True, device_name="boot")], spot=True
+    )
+
+    _assert_terminate_no_restart(instance)
+    assert not instance.scheduling.provisioning_model

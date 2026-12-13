@@ -341,6 +341,52 @@ def test_gce_catalog_z4d_machine_types(monkeypatch):
     assert (metal.local_disk_count, metal.local_disk_gb) == (12, 84000.0)
 
 
+def test_gce_catalog_z4m_machine_types(monkeypatch):
+    """z4m names carry no "lssd" but bundle 14,000 GiB Titanium SSDs, priced from its SKUs, spot except metal."""
+
+    def machine_type(name, vcpus, memory_gb, partitions):
+        return SimpleNamespace(
+            name=name,
+            guest_cpus=vcpus,
+            memory_mb=memory_gb * 1024,
+            architecture="X86_64",
+            bundled_local_ssds=SimpleNamespace(partition_count=partitions) if partitions else None,
+        )
+
+    machine_types_by_zone = {
+        "us-central1-a": [
+            machine_type("z4m-highmem-16", 16, 122, 1),
+            # No bundled_local_ssds from the API: the partition count comes from _TITANIUM_SSD_PARTITION_COUNTS.
+            machine_type("z4m-highmem-192-metal", 192, 1536, None),
+        ],
+    }
+    # Billing SKU rates of Z4M in us-central1 (2026-12): Core, Ram per GiB-hour, Local SSD per GiB-month / 730.
+    on_demand_rates = {"z4m": {"us-central1": {"core": 0.03465, "ram": 0.003938, "ssd": 0.11744 / 730}}}
+    spot_rates = {"z4m": {"us-central1": {"core": 0.01386, "ram": 0.0015752, "ssd": 0.046976 / 730}}}
+    monkeypatch.setattr(catalog_generator, "_scrape_gce_storage_optimized_prices", lambda _: {})
+    monkeypatch.setattr(catalog_generator, "_scrape_gce_general_prices", lambda _: {})
+    monkeypatch.setattr(catalog_generator, "_fetch_gce_resource_rates", lambda: (spot_rates, on_demand_rates))
+    monkeypatch.setattr(catalog_generator, "KeyStore", lambda: SimpleNamespace(get_gcp_credentials=dict))
+    monkeypatch.setattr(catalog_generator.sa_module.Credentials, "from_service_account_info", lambda _: None)
+    monkeypatch.setattr(
+        catalog_generator.compute_v1,
+        "MachineTypesClient",
+        lambda **_: SimpleNamespace(list=lambda request: machine_types_by_zone[request.zone]),
+    )
+
+    by_type = {i.instance_type: i for i in generate_gce_catalog(["z4m-highmem"], project="p")}
+
+    vm = by_type["z4m-highmem-16"]
+    assert (vm.family, vm.local_disk_count, vm.local_disk_gb) == ("z4m-highmem-lssd", 1, 14000.0)
+    # Google's storage-optimized pricing page lists $3.287109973 / 1 hour.
+    assert vm.price_per_hour == {"us-central1": pytest.approx(3.28711)}
+    assert vm.spot_price_per_hour == {"us-central1": pytest.approx(1.314844)}
+    metal = by_type["z4m-highmem-192-metal"]
+    assert (metal.local_disk_count, metal.local_disk_gb) == (12, 168000.0)
+    assert metal.price_per_hour == {"us-central1": pytest.approx(39.728856)}
+    assert metal.spot_price_per_hour is None
+
+
 def _pricing_row(machine_type: str, price: str) -> str:
     return f'[[[1,1,null,[null,[null,"\\u003cp\\u003e{machine_type}\\u003c/p\\u003e"]]],[1,1,null,[null,[null,"{price} / 1 hour"]],1]]]'
 

@@ -22,10 +22,22 @@ Kept free of `sdcm.provision` imports: `sdcm.provision` imports `gce_utils`, so 
 # c4/c4a/c4d "-lssd" machine types bundle SSD too but support spot; see bundles_local_ssds().
 BUNDLED_LOCAL_SSD_FAMILIES = frozenset({"z3", "z4d"})
 
+# Families whose machine types all bundle Titanium SSD with no "lssd" in the name, and support spot
+# (except their -metal shapes, see is_bare_metal()).
+SPOT_BUNDLED_LOCAL_SSD_FAMILIES = frozenset({"z4m"})
+
 
 def machine_family(instance_type: str) -> str:
     """Family of a machine type name or URL: "z4d" for "zones/us-east1-b/machineTypes/z4d-highmem-16-highlssd"."""
     return instance_type.rsplit("/", maxsplit=1)[-1].split("-", maxsplit=1)[0]
+
+
+def is_bare_metal(instance_type: str) -> bool:
+    """Bare metal types (z4m-highmem-192-metal, c4-highmem-288-lssd-metal, ...) have no spot form.
+
+    https://docs.cloud.google.com/compute/docs/instances/spot#limitations
+    """
+    return "-metal" in instance_type
 
 
 def is_bundled_local_ssd_family(instance_type: str) -> bool:
@@ -34,7 +46,11 @@ def is_bundled_local_ssd_family(instance_type: str) -> bool:
 
 
 def bundles_local_ssds(instance_type: str) -> bool:
-    """Local SSD machine types (z3-*, z4d-*-highlssd, c4-*-lssd, c4d-*-lssd-metal, ...) come with their SSDs,
+    """Local SSD machine types (z3-*, z4d-*-highlssd, z4m-*, c4-*-lssd, c4d-*-lssd-metal, ...) come with their SSDs,
     GCE rejects explicitly requested ones on top.
     """
-    return "lssd" in instance_type or is_bundled_local_ssd_family(instance_type)
+    return (
+        "lssd" in instance_type
+        or is_bundled_local_ssd_family(instance_type)
+        or machine_family(instance_type) in SPOT_BUNDLED_LOCAL_SSD_FAMILIES
+    )

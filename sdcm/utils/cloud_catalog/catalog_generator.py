@@ -41,7 +41,12 @@ from google.oauth2 import service_account as sa_module
 
 from sdcm.keystore import KeyStore
 from sdcm.utils.cloud_catalog.instance_catalog import InstanceTypeInfo
-from sdcm.utils.gce_machine_types import bundles_local_ssds, is_bundled_local_ssd_family, machine_family
+from sdcm.utils.gce_machine_types import (
+    bundles_local_ssds,
+    is_bare_metal,
+    is_bundled_local_ssd_family,
+    machine_family,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -234,9 +239,11 @@ _GCE_LSSD_ONLY_FAMILIES = {"c4-highmem", "c4a-highmem", "c4d-highmem"}
 _GCE_LSSD_METAL_DISK_SIZE_GIB = 3000.0
 
 # Titanium SSD partition size of the storage-optimized series, in GiB: (VM, bare metal).
+# z4m is priced from its SKUs like the -lssd shapes, as it supports spot.
 _TITANIUM_SSD_DISK_SIZE_GIB: dict[str, tuple[float, float]] = {
     "z3": (3000.0, 6000.0),
     "z4d": (3500.0, 7000.0),
+    "z4m": (14000.0, 14000.0),
 }
 
 # Titanium SSD partition counts per instance (from GCE docs).
@@ -270,6 +277,13 @@ _TITANIUM_SSD_PARTITION_COUNTS: dict[str, int] = {
     "z4d-highmem-192-standardlssd": 12,
     "z4d-highmem-384-standardlssd": 24,
     "z4d-highmem-384-standardlssd-metal": 12,
+    "z4m-highmem-16": 1,
+    "z4m-highmem-32": 2,
+    "z4m-highmem-48": 3,
+    "z4m-highmem-192": 12,
+    "z4m-highmem-192-cd": 12,
+    "z4m-highmem-192-metal": 12,
+    "z4m-highmem-192-metal-cd": 12,
 }
 
 # GCE resource-based pricing: per-vCPU/hr and per-GB-RAM/hr rates (USD, us-east1).
@@ -304,8 +318,8 @@ _GCE_SECTION_MAP: dict[str, list[str]] = {
 }
 
 # Families that the default catalog zone (us-east1-b) does not offer, mapped to a zone that does.
-# z4d is offered only in us-central1, us-east4 and us-east5.
-_GCE_FAMILY_ZONES: dict[str, str] = {"z4d": "us-central1-a"}
+# z4d is offered only in us-central1, us-east4 and us-east5; z4m in us-central1, us-east4, us-west1, europe-north1.
+_GCE_FAMILY_ZONES: dict[str, str] = {"z4d": "us-central1-a", "z4m-highmem": "us-central1-a"}
 
 _GCE_STORAGE_OPTIMIZED_PRICING_URL = "https://cloud.google.com/products/compute/pricing/storage-optimized"
 
@@ -762,7 +776,7 @@ def generate_gce_catalog(  # noqa: PLR0914
             if bundled_ssd:
                 bundled = getattr(machine_type, "bundled_local_ssds", None)
                 partition_count = bundled.partition_count if bundled else _TITANIUM_SSD_PARTITION_COUNTS.get(name, 0)
-                if storage_optimized:
+                if series in _TITANIUM_SSD_DISK_SIZE_GIB:
                     vm_disk_size, metal_disk_size = _TITANIUM_SSD_DISK_SIZE_GIB[series]
                     disk_size = metal_disk_size if "metal" in name else vm_disk_size
                 else:
@@ -797,10 +811,11 @@ def generate_gce_catalog(  # noqa: PLR0914
                 price = _gce_price_for(on_demand_rates, family, vcpus, memory_gb, bundled_ssd_gib=ssd_gib) or None
             # z3 and z4d bundle local SSD, which needs live migration that spot cannot have, so SCT never
             # runs them as spot and a vCPU+RAM spot price would only be a wrong number on file.
-            # c4/c4a/c4d -lssd can run as spot; their spot price must include the bundled SSD.
+            # c4/c4a/c4d -lssd and z4m can run as spot; their spot price must include the bundled SSD.
+            # No bare metal type can be spot.
             spot_price = (
                 {}
-                if storage_optimized
+                if storage_optimized or is_bare_metal(name)
                 else _gce_price_for(spot_rates, family, vcpus, memory_gb, bundled_ssd_gib=ssd_gib)
             )
 
