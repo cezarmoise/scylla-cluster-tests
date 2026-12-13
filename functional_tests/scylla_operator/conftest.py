@@ -76,6 +76,7 @@ def fixture_tester() -> ScyllaOperatorFunctionalClusterTester:
     TESTER = tester_inst  # putting tester global, so we can report skipped test (one with mark.skip)
     tester_inst.setUpClass()
     tester_inst._init_logging()
+    tester_inst._init_params()
     start_events_device(
         log_dir=tester_inst.logdir,
         _registry=getattr(tester_inst, "_registry", None) or tester_inst.events_processes_registry,

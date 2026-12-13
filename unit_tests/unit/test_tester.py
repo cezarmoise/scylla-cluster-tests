@@ -17,6 +17,7 @@ import threading
 import time
 import types
 import unittest.mock
+from contextlib import ExitStack
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -242,6 +243,58 @@ def test_tester_subclass(pytester, test_class, results, outcomes):
     output = result.stdout.str().splitlines()
     for outcome in outcomes:
         assert outcome in output
+
+
+class RealEventSystemFixtureTest(ClusterTesterForTests):
+    """Passes with ClusterTester's own event_system fixture in place of the fake one."""
+
+    fixture_event_system = ClusterTester.fixture_event_system
+
+    @property
+    def events_processes_registry(self):
+        """Return the registry of the fake events device the test starts in place of the real one."""
+        return SctEvent._events_processes_registry
+
+    def stop_event_device(self):
+        """No-op: the fake events device started in place of the real one is stopped by the test."""
+
+    def test(self):
+        """Empty test body: pass and publish no events."""
+
+
+@pytest.mark.usefixtures("restore_logging_config")
+def test_tester_builds_params_before_starting_events_device(pytester):
+    """The params, and their max_events_severities rules, exist before the events subscriber processes fork.
+
+    The rules live in a module-level registry, so a subscriber process forked before the params are built,
+    like EventsFileLogger, never caps the severity of an event.
+    """
+    ssh_dir = pytester.path / ".ssh"
+    ssh_dir.mkdir()
+    (ssh_dir / "scylla_test_id_ed25519").write_text("mock-key")
+    pytester.makepyfile("""
+        from unit_tests.conftest import *
+        from unit_tests.unit.test_tester import RealEventSystemFixtureTest
+        RealEventSystemFixtureTest.__test__ = True
+    """)
+    setup_calls = MagicMock()
+
+    with ExitStack() as fake_events:
+        setup_calls.start_events_device.side_effect = lambda **_: fake_events.enter_context(make_fake_events())
+        with (
+            patch("sdcm.tester.start_events_device", setup_calls.start_events_device),
+            patch.object(
+                RealEventSystemFixtureTest,
+                "_init_params",
+                autospec=True,
+                side_effect=ClusterTesterForTests._init_params,
+            ) as init_params,
+        ):
+            setup_calls.attach_mock(init_params, "init_params")
+            result = pytester.runpytest_inprocess("-q")
+
+    assert result.parseoutcomes() == {"passed": 1}
+    assert [name for name, *_ in setup_calls.mock_calls] == ["init_params", "start_events_device"]
 
 
 class TestGatherFailureStatistics:
