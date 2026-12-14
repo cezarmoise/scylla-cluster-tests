@@ -214,6 +214,35 @@ def test_kexec_handover_bootcmd_is_valid_shell():
     subprocess.run(["sh", "-n"], input=DISABLE_KHO_BOOTCMD, text=True, check=True)
 
 
+def test_kexec_handover_bootcmd_reboots_at_once_and_only_once(tmp_path):
+    """The first boot syncs and reboots without returning to cloud-init; the marker stops a second reboot."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    for name in ("update-grub", "sync", "reboot"):
+        (bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> {calls}\n')
+    (bin_dir / "uname").write_text("#!/bin/sh\necho test\n")
+    (bin_dir / "uptime").write_text("#!/bin/sh\necho '2026-12-14 10:00:00'\n")
+    for stub in bin_dir.iterdir():
+        stub.chmod(0o755)
+    (tmp_path / "boot").mkdir()
+    (tmp_path / "boot" / "config-test").write_text("CONFIG_KEXEC_HANDOVER_ENABLE_DEFAULT=y\n")
+    (tmp_path / "cmdline").write_text("BOOT_IMAGE=/vmlinuz ro\n")
+    script = (
+        DISABLE_KHO_BOOTCMD.replace("/boot/", f"{tmp_path}/boot/")
+        .replace("/proc/cmdline", f"{tmp_path}/cmdline")
+        .replace("/etc/default/grub.d", f"{tmp_path}/grub.d")
+        .replace("/var/lib/sct", f"{tmp_path}/sct")
+    )
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
+
+    for _ in range(2):
+        subprocess.run(["sh", "-c", script], env=env, check=True)
+
+    assert calls.read_text().splitlines() == ["update-grub ", "sync ", "reboot -ff"]
+    assert (tmp_path / "sct" / "kho-first-boot").read_text() == "2026-12-14 10:00:00\n"
+
+
 @pytest.mark.parametrize("with_scylla_image_json", [True, False], ids=["scylla-db", "loader"])
 def test_mime_user_data_carries_the_cloud_config_compressed(with_scylla_image_json):
     """MIME user data gzips the cloud-config and keeps the scylla-machine-image JSON part as plain text."""

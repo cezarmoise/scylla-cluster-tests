@@ -32,6 +32,9 @@ KHO_FIRST_BOOT_PATH = "/var/lib/sct/kho-first-boot"
 # Scylla refuses to start while Kexec HandOver is enabled (SCYLLADB-6105), and kho=off on the kernel command line
 # takes effect only after a reboot. bootcmd runs before sshd starts, so SCT connects only after the reboot.
 # It writes the same GRUB drop-in as scylla_kernel_memory_setup, and reboots only once.
+# The reboot is immediate (`reboot -ff`, after `sync`): a plain `reboot` returns at once, and cloud-init
+# goes on with write_files while systemd stops it. Its SIGTERM handler can fail and leave it running,
+# so write_files can mark itself done on the first boot and never write the scripts that runcmd needs.
 DISABLE_KHO_BOOTCMD = f"""\
 if grep -qx CONFIG_KEXEC_HANDOVER_ENABLE_DEFAULT=y /boot/config-$(uname -r) && ! grep -qw kho=off /proc/cmdline \\
     && [ ! -e {KHO_FIRST_BOOT_PATH} ]; then
@@ -41,7 +44,7 @@ if grep -qx CONFIG_KEXEC_HANDOVER_ENABLE_DEFAULT=y /boot/config-$(uname -r) && !
     update-grub
   else
     grubby --update-kernel=ALL --args=kho=off
-  fi && mkdir -p /var/lib/sct && uptime -s > {KHO_FIRST_BOOT_PATH} && reboot
+  fi && mkdir -p /var/lib/sct && uptime -s > {KHO_FIRST_BOOT_PATH} && sync && reboot -ff
 fi
 """
 
