@@ -32,7 +32,7 @@ from sdcm.utils.perf_step_metrics import (
 
 # SCT-1750: same instructions per op but more cycles means a slower host under the node,
 # more instructions per op means scylla does more work per op. Few events, so they share the counters less.
-PERF_STAT_EVENTS = ("cycles", "instructions", "cache-misses")
+PERF_STAT_EVENTS = ("cycles", "instructions", "cache-misses", "task-clock")
 PERF_STAT_SECONDS = 60
 # measure once the step's load has settled, not while the stress clients ramp up
 PERF_STAT_WARMUP_SECONDS = 300
@@ -85,20 +85,29 @@ def parse_perf_stat(output: str) -> dict[str, tuple[float, float]]:
 def perf_stat_per_op(
     counters: dict[str, tuple[float, float]], local_ops: int, requests: int, seconds: float
 ) -> dict | None:
-    """One node's counters per local read/write (its own work), or None when there is nothing to divide."""
+    """One node's counters per local read/write (its own work), or None when there is nothing to divide.
+
+    `local_ops` and `requests` are counted over `seconds`, between the midpoints of the two /metrics scrapes. It is
+    longer than perf's PERF_STAT_SECONDS by the ssh calls and the scrapes, which take seconds on a saturated node.
+    The counters cover PERF_STAT_SECONDS only, so they are divided by the ops of that time at the window's rate.
+    """
     if local_ops <= 0 or seconds <= 0 or not counters.get("cycles", (0,))[0] or "instructions" not in counters:
         return None
     instructions, cycles = counters["instructions"][0], counters["cycles"][0]
+    perf_ops = local_ops / seconds * PERF_STAT_SECONDS
     row = {
         "local ops/s": local_ops / seconds,
-        "instr / op": instructions / local_ops,
-        "cycles / op": cycles / local_ops,
+        "instr / op": instructions / perf_ops,
+        "cycles / op": cycles / perf_ops,
         "IPC": instructions / cycles,
         "coordinated req/s": requests / seconds,
         "counted": min(percent for _, percent in counters.values()),
     }
     if "cache-misses" in counters:
-        row["cache-misses / op"] = counters["cache-misses"][0] / local_ops
+        row["cache-misses / op"] = counters["cache-misses"][0] / perf_ops
+    if "task-clock" in counters:
+        # msec of CPU the scylla threads ran, so the counters can be checked against the reactor load
+        row["CPUs used"] = counters["task-clock"][0] / 1000 / PERF_STAT_SECONDS
     return row
 
 
@@ -678,23 +687,38 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
     def _perf_stat_on_node(self, node) -> tuple[str, dict | None]:
         """`perf stat` the scylla process of one node, with the requests and local ops of the same window."""
         row = f"node {node.name.split('-')[-1]}"
+
+        def scrape() -> tuple[dict, float]:
+            # the counters are read somewhere inside a scrape that can take seconds, so time it at its midpoint:
+            # a slow scrape on one side only then does not stretch or shrink the window
+            started = time.monotonic()
+            totals = parse_metric_totals(node.remoter.run(METRICS_CMD, verbose=False, timeout=NODE_CMD_TIMEOUT).stdout)
+            return totals, (started + time.monotonic()) / 2
+
         try:
             pid = node.remoter.run("pgrep -x scylla", verbose=False, timeout=NODE_CMD_TIMEOUT).stdout.split()[0]
-            before = parse_metric_totals(node.remoter.run(METRICS_CMD, verbose=False, timeout=NODE_CMD_TIMEOUT).stdout)
-            started = time.monotonic()
+            before, started = scrape()
             perf = node.remoter.sudo(
                 f"perf stat -x, -e {','.join(PERF_STAT_EVENTS)} -p {pid} -- sleep {PERF_STAT_SECONDS}",
                 ignore_status=True,
                 verbose=False,
                 timeout=PERF_STAT_SECONDS + 120,
             )
-            after = parse_metric_totals(node.remoter.run(METRICS_CMD, verbose=False, timeout=NODE_CMD_TIMEOUT).stdout)
-            seconds = time.monotonic() - started
+            after, ended = scrape()
+            seconds = ended - started
         except Exception as exc:  # noqa: BLE001
             self.log.warning("%s: perf stat failed, skipping the node: %s", node.name, exc)
             return row, None
         output = f"{perf.stdout}{perf.stderr}"
-        self.log.info("%s: perf stat of scylla pid %s, metrics %s -> %s:\n%s", node.name, pid, before, after, output)
+        self.log.info(
+            "%s: perf stat of scylla pid %s, metrics %s -> %s over %.1fs:\n%s",
+            node.name,
+            pid,
+            before,
+            after,
+            seconds,
+            output,
+        )
         counters = parse_perf_stat(output)
         if perf.exit_status or not counters:
             self.log.warning("%s: perf stat counted nothing (exit status %s)", node.name, perf.exit_status)

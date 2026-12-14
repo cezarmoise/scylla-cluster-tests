@@ -140,6 +140,7 @@ class PerfStatResult(StaticGenericResultTable):
             ColumnMetadata(name="verdict", unit="", type=ResultType.TEXT),
             ColumnMetadata(name="coordinated req/s", unit="K", type=ResultType.FLOAT),
             ColumnMetadata(name="cache-misses / op", unit="", type=ResultType.FLOAT, higher_is_better=False),
+            ColumnMetadata(name="CPUs used", unit="", type=ResultType.FLOAT),
         ]
 
 

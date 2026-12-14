@@ -354,6 +354,7 @@ PERF_STAT_OUTPUT = """\
 60000000000,,cycles,30000617283,50.00,,
 96000000000,,instructions,30000617283,50.00,1.60,insn per cycle
 300000000,,cache-misses,30000617283,50.00,,
+840000.00,msec,task-clock,840000000000,100.00,14.00,CPUs utilized
 """
 
 
@@ -381,17 +382,27 @@ def test_parse_metric_totals_sums_the_shards_of_each_metric():
 
 
 def test_perf_stat_per_op_divides_by_the_node_own_reads_and_writes():
-    """Per-op values divide by the node's local reads and writes."""
+    """Per-op values divide by the node's local reads and writes in perf's 60s, at the window's rate."""
     counters = gradual_grow_module.parse_perf_stat(PERF_STAT_OUTPUT)
     assert gradual_grow_module.perf_stat_per_op(counters, local_ops=4_000_000, requests=2_000_000, seconds=40) == {
         "local ops/s": 100_000,
-        "instr / op": 24_000,
-        "cycles / op": 15_000,
+        "instr / op": 16_000,
+        "cycles / op": 10_000,
         "IPC": 1.6,
         "coordinated req/s": 50_000,
         "counted": 50.0,
-        "cache-misses / op": 75,
+        "cache-misses / op": 50,
+        "CPUs used": 14.0,
     }
+
+
+def test_perf_stat_per_op_is_not_lowered_by_a_slow_metrics_scrape():
+    """The same load measured over a 77s metrics window (slow /metrics) gives the same per-op values as over 60s."""
+    counters = gradual_grow_module.parse_perf_stat(PERF_STAT_OUTPUT)
+    exact = gradual_grow_module.perf_stat_per_op(counters, local_ops=6_000_000, requests=1, seconds=60)
+    slow = gradual_grow_module.perf_stat_per_op(counters, local_ops=7_700_000, requests=1, seconds=77)
+    assert slow["cycles / op"] == pytest.approx(exact["cycles / op"])
+    assert slow["instr / op"] == pytest.approx(exact["instr / op"])
 
 
 @pytest.mark.parametrize(
@@ -467,13 +478,21 @@ def _perf_stat_on_node(node):
 def test_perf_stat_on_node_divides_by_the_ops_and_time_of_the_same_window():
     """The ops and the seconds come from the window perf counted."""
     node, sudo_calls = _fake_db_node(SimpleNamespace(stdout="", stderr=PERF_STAT_OUTPUT, exit_status=0))
-    with patch.object(gradual_grow_module.time, "monotonic", side_effect=[100.0, 160.0]):
+    with patch.object(gradual_grow_module.time, "monotonic", side_effect=[100.0, 100.0, 160.0, 160.0]):
         row, result = _perf_stat_on_node(node)
     assert row == "node 2"
     assert result["local ops/s"] == (4000 + 200) / 60
     assert result["coordinated req/s"] == 2000 / 60
     assert result["instr / op"] == 96e9 / 4200
-    assert sudo_calls == ["perf stat -x, -e cycles,instructions,cache-misses -p 4242 -- sleep 60"]
+    assert sudo_calls == ["perf stat -x, -e cycles,instructions,cache-misses,task-clock -p 4242 -- sleep 60"]
+
+
+def test_perf_stat_on_node_times_the_window_between_the_scrape_midpoints():
+    """A slow first scrape (20s) and a fast last one (2s) give the window between their midpoints."""
+    node, _ = _fake_db_node(SimpleNamespace(stdout="", stderr=PERF_STAT_OUTPUT, exit_status=0))
+    with patch.object(gradual_grow_module.time, "monotonic", side_effect=[100.0, 120.0, 182.0, 184.0]):
+        _, result = _perf_stat_on_node(node)
+    assert result["local ops/s"] == (4000 + 200) / 73
 
 
 def test_perf_stat_on_node_skips_a_node_without_perf():
@@ -541,7 +560,8 @@ def test_report_perf_stat_fills_one_argus_row_per_node():
     assert table.name == "read - unthrottled - perf stat"
     assert "counted 50% of the window" in table.description
     cells = {(cell.row, cell.column): (cell.value, cell.status) for cell in table.results}
-    assert cells[("node 1", "instr / op")][0] == 24.0
+    assert cells[("node 1", "instr / op")][0] == 16.0
+    assert cells[("node 1", "CPUs used")][0] == 14.0
     assert cells[("node 2", "coordinated req/s")][0] == 37.5
     assert cells[("node 3", "cycles vs median")][0] == 16.7
     assert cells[("node 3", "verdict")] == ("slower host", Status.WARNING)
