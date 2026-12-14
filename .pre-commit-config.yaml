@@ -6,6 +6,7 @@ repos:
     hooks:
     -   id: trailing-whitespace
         language: system  # Override the language
+        entry: ./scripts/precommit_in_venv.sh trailing-whitespace-fixer
         exclude: >
             (?x)^(
                 \.git/.*|
@@ -14,9 +15,11 @@ repos:
             )$
     -   id: end-of-file-fixer
         language: system  # Override the language
+        entry: ./scripts/precommit_in_venv.sh end-of-file-fixer
         exclude: ^(\.git/.*|argus/.*)$
     -   id: check-yaml
         language: system  # Override the language
+        entry: ./scripts/precommit_in_venv.sh check-yaml
         args:
         - --allow-multiple-documents
         exclude: >
@@ -30,17 +33,21 @@ repos:
             )$
     -   id: check-added-large-files
         language: system  # Override the language
+        entry: ./scripts/precommit_in_venv.sh check-added-large-files
         exclude: >
             (?x)^(
                 sdcm/k8s_configs/monitoring/prometheus-operator/.*
             )$
     -   id: check-json
         language: system  # Override the language
+        entry: ./scripts/precommit_in_venv.sh check-json
     -   id: detect-aws-credentials
         language: system  # Override the language
+        entry: ./scripts/precommit_in_venv.sh detect-aws-credentials
         args: [--allow-missing-credentials]
     -   id: detect-private-key
         language: system  # Override the language
+        entry: ./scripts/precommit_in_venv.sh detect-private-key
         exclude: >
              (?x)^(
                   unit_tests/unit/test_oci_utils.py|
@@ -52,7 +59,7 @@ repos:
     -   id: cyclic-imports
         name: Cyclic Import Detection
         language: system
-        entry: ./scripts/detect_cyclic_imports.py
+        entry: ./scripts/precommit_in_venv.sh ./scripts/detect_cyclic_imports.py
         pass_filenames: false
         # always_run (no `files` filter): the whole graph is rebuilt every time, and a
         # plain .py deletion is not in pre-commit's changed-file list yet can break a cycle.
@@ -60,56 +67,56 @@ repos:
 
     -   id: ruff-format
         name: ruff-format
-        entry: ruff format
+        entry: ./scripts/precommit_in_venv.sh ruff format
         language: system
         types: [python]
         exclude: '(\.sh$|argus/.*)'
 
     -   id: ruff
         name: ruff
-        entry: ruff check --fix --preview
+        entry: ./scripts/precommit_in_venv.sh ruff check --fix --preview
         language: system
         types: [python]
         exclude: ^argus/.*$
 
     -   id: update-conf-docs
         name: update-conf-docs
-        entry: ./sct.py update-conf-docs
+        entry: ./scripts/precommit_in_venv.sh ./sct.py update-conf-docs
         language: system
         pass_filenames: false
         files: (?x)(sdcm/sct_config/.*\.py|defaults/.*.yaml|docs/configuration_options/.*\.md)
 
     -   id: create-nemesis-yaml
         name: create-nemesis-yaml
-        entry: ./sct.py create-nemesis-yaml
+        entry: ./scripts/precommit_in_venv.sh ./sct.py create-nemesis-yaml
         language: system
         pass_filenames: false
         files: ^sdcm/nemesis/
 
     -   id: create-nemesis-pipelines
         name: create-nemesis-pipelines
-        entry: ./sct.py create-nemesis-pipelines
+        entry: ./scripts/precommit_in_venv.sh ./sct.py create-nemesis-pipelines
         language: system
         pass_filenames: false
         files: (^sdcm/nemesis/|templates/.*.j2)
 
     -   id: generate-trigger-jenkinsfiles
         name: generate-trigger-jenkinsfiles
-        entry: python3 utils/build_system/generate_trigger_jenkinsfiles.py
+        entry: ./scripts/precommit_in_venv.sh python3 utils/build_system/generate_trigger_jenkinsfiles.py
         language: system
         pass_filenames: false
         files: ^configurations/triggers/.*\.yaml$
 
     -   id: generate-progress-svg
         name: generate-progress-svg
-        entry: python3 scripts/generate_progress_svg.py
+        entry: ./scripts/precommit_in_venv.sh python3 scripts/generate_progress_svg.py
         language: system
         pass_filenames: false
         files: ^docs/plans/progress\.json$
 
     -   id: uv-sort
         name: uv-sort
-        entry: uv-sort
+        entry: ./scripts/precommit_in_venv.sh uv-sort
         language: system
         pass_filenames: false
         files: ^pyproject.toml$
