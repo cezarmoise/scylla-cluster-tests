@@ -11,14 +11,11 @@
 #
 # Copyright (c) 2023 ScyllaDB
 import logging
-import sys
 from functools import cached_property
-from typing import Any
 
 import click
 import google.api_core.exceptions
 import requests
-from google.api_core.extended_operation import ExtendedOperation
 from google.cloud import compute_v1
 from google.oauth2 import service_account
 
@@ -27,7 +24,7 @@ from sdcm.sct_runner import BUILDER_KEEP_HOURS, GceSctRunner
 from sdcm.utils.builder_access import get_builder_ssh_sources
 from sdcm.utils.context_managers import environment
 from sdcm.utils.gce_region import BUILDER_NETWORK_TAG, GceRegion
-from sdcm.utils.gce_utils import SUPPORTED_PROJECTS, SUPPORTED_REGIONS
+from sdcm.utils.gce_utils import SUPPORTED_PROJECTS, SUPPORTED_REGIONS, wait_for_extended_operation
 
 LOGGER = logging.getLogger(__name__)
 
@@ -131,52 +128,6 @@ class GceBuilder:
         LOGGER.debug("jenkins scriptText response length=%d", len(res.text))
         assert not res.text
 
-    @staticmethod
-    def _wait_for_extended_operation(
-        operation: ExtendedOperation, verbose_name: str = "operation", timeout: int = 300
-    ) -> Any:
-        """
-        This method will wait for the extended (long-running) operation to
-        complete. If the operation is successful, it will return its result.
-        If the operation ends with an error, an exception will be raised.
-        If there were any warnings during the execution of the operation
-        they will be printed to sys.stderr.
-
-        Args:
-            operation: a long-running operation you want to wait on.
-            verbose_name: (optional) a more verbose name of the operation,
-                used only during error and warning reporting.
-            timeout: how long (in seconds) to wait for operation to finish.
-                If None, wait indefinitely.
-
-        Returns:
-            Whatever the operation.result() returns.
-
-        Raises:
-            This method will raise the exception received from `operation.exception()`
-            or RuntimeError if there is no exception set, but there is an `error_code`
-            set for the `operation`.
-
-            In case of an operation taking longer than `timeout` seconds to complete,
-            a `concurrent.futures.TimeoutError` will be raised.
-        """
-        result = operation.result(timeout=timeout)
-
-        if operation.error_code:
-            click.echo(
-                f"Error during {verbose_name}: [Code: {operation.error_code}]: {operation.error_message}",
-                file=sys.stderr,
-            )
-            click.echo(f"Operation ID: {operation.name}", file=sys.stderr)
-            raise operation.exception() or RuntimeError(operation.error_message)
-
-        if operation.warnings:
-            click.echo(f"Warnings during {verbose_name}:\n", file=sys.stderr)
-            for warning in operation.warnings:
-                click.echo(f" - {warning.code}: {warning.message}", file=sys.stderr)
-
-        return result
-
     def _create_launch_template(self) -> compute_v1.InstanceTemplate:
         """
         Create a new instance template with the provided name and a specific
@@ -235,7 +186,7 @@ class GceBuilder:
         try:
             operation = template_client.insert(project=self.region.project, instance_template_resource=template)
 
-            self._wait_for_extended_operation(operation, "instance template creation")
+            wait_for_extended_operation(operation, "instance template creation")
         except google.api_core.exceptions.Conflict:
             click.echo(
                 f"template: {template.name} already exists. if change affecting were made, delete it and run this again"

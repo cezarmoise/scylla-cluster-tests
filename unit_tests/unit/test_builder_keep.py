@@ -28,9 +28,9 @@ def test_aws_new_asg_launches_with_keep(client, _):
     assert (_tags(tags)["keep"], _tags(tags)["keep_action"]) == (BUILDER_KEEP_HOURS, "terminate")
 
 
-@patch.object(GceBuilder, "_wait_for_extended_operation")
+@patch("sdcm.utils.gce_builder.wait_for_extended_operation")
 @patch("sdcm.utils.gce_builder.compute_v1.InstanceTemplatesClient")
-def test_gce_template_launches_with_keep(client, _):
+def test_gce_template_launches_with_keep(client, wait):
     """The GCE builder template sets keep and keep_action=terminate in both labels and metadata."""
     builder = GceBuilder.__new__(GceBuilder)
     builder.region = MagicMock(project="sct-project-1", region_name="us-east1")
@@ -40,6 +40,7 @@ def test_gce_template_launches_with_keep(client, _):
     builder.credentials = None
     builder._create_launch_template()
 
+    wait.assert_called_once_with(client.return_value.insert.return_value, "instance template creation")
     template = client.return_value.insert.call_args.kwargs["instance_template_resource"]
     labels = dict(template.properties.labels)
     assert (labels["keep"], labels["keep_action"]) == (BUILDER_KEEP_HOURS, "terminate")
