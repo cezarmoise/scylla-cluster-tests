@@ -125,6 +125,10 @@ class MatrixConfig(BaseModel):
     # release of each of them; any other requested version fails the run before anything is
     # triggered
     supported_versions_only: bool = False
+    # Give a job the image the trigger was started with for the job's backend (scylla-pkg starts
+    # a trigger with the image it built), not a scylla_version to look an image up by. An AWS job
+    # also gets the trigger's region, where the AMI is.
+    pass_images: bool = False
 
     @model_validator(mode="after")
     def reject_cross_arch_twins(self) -> "MatrixConfig":

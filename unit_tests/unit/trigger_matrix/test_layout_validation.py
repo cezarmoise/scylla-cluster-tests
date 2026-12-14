@@ -167,6 +167,13 @@ def test_gce_job_region_param_rejected(tmp_path):
         load_matrix_config(path)
 
 
+def test_gce_job_on_minicloud_may_set_region(tmp_path):
+    """A gce job on minicloud sets `region`: the AWS region of minicloud S3 passthrough."""
+    params = {"region": "eu-west-1", "gce_datacenter": "us-east1", "minicloud": "true"}
+    path = write_matrix(tmp_path, {"jobs": [{"job_name": "test", "backend": "gce", "params": params}]})
+    assert load_matrix_config(path).jobs[0].params["region"] == "eu-west-1"
+
+
 @pytest.mark.parametrize("filename", sorted(p.name for p in TRIGGERS_DIR.glob("*.yaml")))
 def test_production_matrices_pass_layout_validation(filename):
     """Every shipped trigger matrix must keep its Jenkins parameters under `params:`."""

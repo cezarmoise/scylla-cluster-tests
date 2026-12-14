@@ -675,15 +675,18 @@ the key range, which `duration=` would change.
 
 ### Sanity longevities
 
-On master the daily sanity longevities run on minicloud on the lab hosts. scylla-pkg starts
-the lab jobs after each nightly image, the same way as it starts the cloud jobs. The jobs
-are under `jenkins-pipelines/oss/longevity/minicloud/`:
+On master the daily sanity longevities run on minicloud on the lab hosts. After each nightly
+image, scylla-pkg starts the SCT sanity trigger (`scylla-master/sct_triggers/sanity-trigger`) with
+that image. The trigger starts the sanity job of that backend with the minicloud build parameters
+of its entry in `configurations/triggers/sanity.yaml`, as `rolling-upgrade.yaml` does for the
+rolling upgrades: `minicloud`, `local_agent`, `jenkins_label`, and a `test_config` with the overlays
+below.
 
-| job | copy of | host label | hosts |
+| job | image | host label | hosts |
 |---|---|---|---|
-| `longevity-100gb-4h-minicloud` | `longevity-100gb-4h` (AWS AMI) | `minicloud-kvm-builders-spider1` | mini-spider1 |
-| `longevity-10gb-3h-gce-minicloud` | `longevity-10gb-3h-gce` (GCE image) | `minicloud-kvm-builders-sanity` | minipc1, minipc4 |
-| `longevity-10gb-3h-azure-minicloud` | `longevity-10gb-3h-azure` (Azure image) | `minicloud-kvm-builders-sanity` | minipc1, minipc4 |
+| `longevity-100gb-4h-test` | AWS AMI | `minicloud-kvm-builders-spider1` | mini-spider1 |
+| `longevity-10gb-3h-gce-test` | GCE image | `minicloud-kvm-builders-sanity` | minipc1, minipc4 |
+| `longevity-10gb-3h-azure-test` | Azure image | `minicloud-kvm-builders-sanity` | minipc1, minipc4 |
 
 The cloud tests need about 12 guests and 60 GiB, which no lab host has. The overlays in
 `configurations/minicloud/` shrink them and keep what the tests are for:
@@ -722,16 +725,14 @@ The cloud tests need about 12 guests and 60 GiB, which no lab host has. The over
 A lab run puts much less load on Scylla than a cloud run: 2 vCPUs per db node and a disk shared by
 all guests. Bugs that show only under high load can show only in the cloud runs.
 
-There is no wait limit: a build waits in the queue until its host is free.
+There is no wait limit: a build waits in the queue until its host is free. A job runs one build at
+a time, so a minicloud build that waits for its host also holds the next cloud build of that job.
 
-Abort build #1 of each new lab job by hand. The job generation starts build #1 only to load the
-parameters. On that build the agent label is not the job label yet, but the default minicloud
-label `minicloud-kvm-builders-v1`, and no node serves it. So build #1 waits in the queue for ever,
-and `disableConcurrentBuilds()` holds every later build of the job behind it. This also applies to
-a staging copy of a lab job.
-
-To go back to the cloud for one test, remove the lab job from the scylla-pkg
-`scripts/jenkins-pipelines/triggers_file.yaml` and put `master` back on the cloud job entry.
+During the side-by-side period scylla-pkg also starts the three cloud jobs itself, so each image
+runs once on the cloud and once on minicloud. The minicloud build of a job waits for the cloud build
+of the same job. The period ends in scylla-pkg: it stops starting the cloud jobs on master. To go
+back to the cloud for one test, remove the minicloud parameters from its entry in
+`configurations/triggers/sanity.yaml`.
 
 ### Guest memory locking
 

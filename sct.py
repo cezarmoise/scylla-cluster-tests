@@ -4117,6 +4117,16 @@ def trigger_matrix_cmd(  # noqa: PLR0912, PLR0913
             image_arch=image_arch,
             version_resolution=version_resolution,
             report_dir=report_dir,
+            images={
+                image_backend: image
+                for image_backend, image in (
+                    ("aws", scylla_ami_id),
+                    ("gce", gce_image_db),
+                    ("azure", azure_image_db),
+                    ("oci", oci_image_db),
+                )
+                if image
+            },
             **overrides,
         )
     except Exception as exc:  # noqa: BLE001

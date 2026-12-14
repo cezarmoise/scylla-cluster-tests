@@ -3,5 +3,6 @@
 
 def lib = library identifier: 'sct@snapshot', retriever: legacySCM(scm)
 triggerMatrixPipeline(
-    matrix_file: 'configurations/triggers/sanity.yaml'
+    matrix_file: 'configurations/triggers/sanity.yaml',
+    labels_selector: 'sanity'
 )

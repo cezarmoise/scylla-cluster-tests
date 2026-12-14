@@ -27,6 +27,7 @@ import re
 from sdcm.utils.trigger_matrix.errors import TriggerMatrixError
 from sdcm.utils.version_utils import (
     BRANCH_VERSION_RE,
+    DEV_VERSION_TAG_RE,
     FULL_VERSION_TAG_RE,
     RC_SHORT_VERSION_RE,
     RELEASE_VERSION_RE,
@@ -123,6 +124,8 @@ def determine_job_folder(scylla_version: str, job_folder: str | None = None) -> 
         'scylla-2025.4'
         >>> determine_job_folder("2024.2.5-0.20250221.cb9e2a54ae6d-1")
         'scylla-2024.2'
+        >>> determine_job_folder("2027.1.0~dev-0.20261213.d1b67caed19e")
+        'scylla-master'
         >>> determine_job_folder("2026.4.0-rc1")
         'scylla-2026.4'
         >>> determine_job_folder("master:latest", job_folder="my-folder")
@@ -141,6 +144,10 @@ def determine_job_folder(scylla_version: str, job_folder: str | None = None) -> 
     if branch_match:
         branch = branch_match.group("branch")
         return "scylla-master" if branch == "master" else f"scylla-{branch}"
+
+    # `dev` versions are master builds; their release has no folder yet
+    if DEV_VERSION_TAG_RE.match(scylla_version):
+        return "scylla-master"
 
     # Handle full version tags (e.g., "2024.2.5-0.20250221.cb9e2a54ae6d-1")
     full_match = FULL_VERSION_TAG_RE.match(scylla_version)

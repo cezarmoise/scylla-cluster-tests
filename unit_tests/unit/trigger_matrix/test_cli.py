@@ -166,3 +166,26 @@ def test_supported_versions_are_fetched_once_without_scylla_version(supported_on
         result = CliRunner().invoke(cli, ["trigger-matrix", "--matrix", supported_only_matrix])
     assert result.exit_code == 0, result.output
     assert fetch.call_count == 1
+
+
+def test_pass_images_gives_the_jobs_the_image_not_a_version(tmp_path, triggered, monkeypatch):
+    """With pass_images, a job of the image's backend gets that image, and on AWS the trigger's region, not a version."""
+    path = tmp_path / "images.yaml"
+    path.write_text(
+        yaml.dump(
+            {
+                "pass_images": True,
+                "jobs": [{"job_name": "longevity/job-1", "backend": "aws", "params": {"region": "eu-west-1"}}],
+            }
+        )
+    )
+    monkeypatch.setattr(
+        "sct.resolve_scylla_version_from_image", lambda **kwargs: "2027.1.0~dev-0.20261210.6b75a50867e5"
+    )
+    monkeypatch.setattr("sct.resolve_image_architecture", lambda **kwargs: "x86_64")
+    args = ["--backend", "aws", "--scylla-ami-id", "ami-1", "--region", "us-east-1", "--job-folder", "scylla-master"]
+    result = CliRunner().invoke(cli, ["trigger-matrix", "--matrix", str(path), *args])
+
+    assert result.exit_code == 0, result.output
+    params = triggered["scylla-master/longevity/job-1"]
+    assert (params["scylla_ami_id"], params["region"], "scylla_version" in params) == ("ami-1", "us-east-1", False)

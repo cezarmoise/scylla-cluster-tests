@@ -254,7 +254,7 @@ GCE_IMAGE = "https://www.googleapis.com/compute/v1/projects/scylla-images/global
             "2026-3-0-rc1-0-20260730-726f67a532e2", "2026.3.0.rc1.0.20260730.726f67a532e2", "scylla-2026.3", id="rc"
         ),
         pytest.param(
-            "2026-4-0-dev-0-20260804-9a3aba9e452a", "2026.4.0~dev-0.20260804.9a3aba9e452a", "scylla-2026.4", id="dev"
+            "2026-4-0-dev-0-20260804-9a3aba9e452a", "2026.4.0~dev-0.20260804.9a3aba9e452a", "scylla-master", id="dev"
         ),
     ],
 )

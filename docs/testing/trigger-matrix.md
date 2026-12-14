@@ -58,6 +58,12 @@ sd-release-gating pipeline did:
 
 The scylla-doctor gating trigger sets it.
 
+A matrix with `pass_images: true` gives a job the image the trigger was started with for the job
+backend (`scylla_ami_id`, `gce_image_db`, `azure_image_db` or `oci_image_db`), not a `scylla_version`
+to look an image up by. The job then runs the image that was built. An AWS job also gets the
+trigger `region`, the one region where the AMI exists, also when its `params` set another one.
+The sanity trigger sets it, because scylla-pkg starts it with the image of each nightly build.
+
 ### Migrating an existing matrix
 
 `region` and `availability_zone` used to be job-level keys. Moving them under `params:` is a breaking
@@ -301,6 +307,10 @@ uv run sct.py trigger-matrix --matrix configurations/triggers/sanity.yaml --scyl
 
 # Bare "master"
 uv run sct.py trigger-matrix --matrix configurations/triggers/sanity.yaml --scylla-version "master" --dry-run
+# Expected folder: scylla-master
+
+# Nightly master build (the version of a master image)
+uv run sct.py trigger-matrix --matrix configurations/triggers/sanity.yaml --scylla-version "2027.1.0~dev-0.20261213.d1b67caed19e" --dry-run
 # Expected folder: scylla-master
 ```
 

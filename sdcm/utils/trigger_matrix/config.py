@@ -79,8 +79,10 @@ def _validate_job_entry(index: int, job: object, errors: list[str]) -> None:
 
     if "params" in job:
         _validate_params_block(job["params"], f"{where}: params", errors)
-        # `region` becomes SCT_REGION_NAME on every backend - a GCE one breaks AWS AMI resolution
-        if job.get("backend") == "gce" and "region" in (job["params"] or {}):
+        # `region` is always an AWS region, so a gce job must not set it.
+        # The exception is minicloud, which needs an AWS region for S3.
+        params = job["params"] or {}
+        if job.get("backend") == "gce" and "region" in params and str(params.get("minicloud")).lower() != "true":
             errors.append(f"{where}: params: a gce job takes its region as 'gce_datacenter', not 'region'")
 
 

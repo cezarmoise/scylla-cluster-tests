@@ -1,5 +1,6 @@
 jenkinsfiles:
   - path: "jenkins-pipelines/oss/sct_triggers/sanity-trigger.jenkinsfile"
+    labels_selector: "sanity"
 
 # Sanity trigger matrix — single source of truth for all sanity job definitions.
 #
@@ -8,6 +9,14 @@ jenkinsfiles:
 #   - jenkins-pipelines/oss/sct_triggers/sanity-azure-trigger.jenkinsfile
 #   - jenkins-pipelines/oss/sct_triggers/sanity-gcp-trigger.jenkinsfile
 #   - jenkins-pipelines/oss/sct_triggers/additional-aws-trigger.jenkinsfile
+#
+# On master, scylla-pkg starts this trigger after each nightly image build, with the backend and
+# the image. The trigger gives the jobs that image (pass_images) and starts the jobs labelled
+# "sanity": the sanity jobs on minicloud on the lab hosts, through build parameters, as in
+# rolling-upgrade.yaml. During the side-by-side period scylla-pkg also starts the cloud jobs itself.
+# The "additional" jobs run only when labels_selector selects them.
+
+pass_images: true
 
 defaults:
   provision_type: "spot"
@@ -37,6 +46,61 @@ jobs:
       gce_datacenter: "us-east1"
     labels: []
     exclude_versions: []
+
+  # --- Sanity jobs on minicloud on the lab hosts ---
+  # The same jobs as above, on minicloud. test_config adds overlays that shrink the test to fit one
+  # lab host and jenkins_label selects the hosts big enough for it.
+  # A job runs one build at a time, so a minicloud build waits for a cloud build of the same job.
+  - job_name: "longevity/longevity-100gb-4h-test"
+    backend: "aws"
+    params:
+      region: "us-east-1"
+      availability_zone: ""
+      provision_type: "on_demand"
+      minicloud: "true"
+      local_agent: "true"
+      jenkins_label: "minicloud-kvm-builders-spider1"
+      minicloud_lightweight_vcpus: "auto"
+      minicloud_lightweight_memory: "auto"
+      extra_environment_variables: "SCT_MINICLOUD_LIGHTWEIGHT_VCPUS_LOADER=auto\nSCT_MINICLOUD_LIGHTWEIGHT_MEMORY_LOADER=auto"
+      test_config: '["test-cases/longevity/longevity-100gb-4h-cql-stress.yaml", "configurations/minicloud/sanity.yaml", "configurations/minicloud/sanity-100gb-4h.yaml", "configurations/minicloud.yaml", "configurations/minicloud/heavy-host.yaml"]'
+    labels:
+      - "sanity"
+
+  - job_name: "longevity/longevity-10gb-3h-azure-test"
+    backend: "azure"
+    params:
+      azure_region_name: "eastus"
+      availability_zone: ""
+      provision_type: "on_demand"
+      minicloud: "true"
+      local_agent: "true"
+      jenkins_label: "minicloud-kvm-builders-sanity"
+      minicloud_lightweight_vcpus: "auto"
+      minicloud_lightweight_memory: "auto"
+      extra_environment_variables: "SCT_MINICLOUD_LIGHTWEIGHT_VCPUS_LOADER=auto\nSCT_MINICLOUD_LIGHTWEIGHT_MEMORY_LOADER=auto"
+      test_config: '["test-cases/longevity/longevity-10gb-3h.yaml", "configurations/minicloud/sanity.yaml", "configurations/minicloud/sanity-10gb-3h.yaml", "configurations/minicloud.yaml", "configurations/minicloud/azure.yaml"]'
+    labels:
+      - "sanity"
+
+  - job_name: "longevity/longevity-10gb-3h-gce-test"
+    backend: "gce"
+    params:
+      # AWS region for minicloud S3 access; the job default, us-east1, is a GCE region
+      region: "eu-west-1"
+      gce_datacenter: "us-east1"
+      provision_type: "on_demand"
+      minicloud: "true"
+      local_agent: "true"
+      jenkins_label: "minicloud-kvm-builders-sanity"
+      minicloud_lightweight_vcpus: "auto"
+      minicloud_lightweight_memory: "auto"
+      extra_environment_variables: "SCT_MINICLOUD_LIGHTWEIGHT_VCPUS_LOADER=auto\nSCT_MINICLOUD_LIGHTWEIGHT_MEMORY_LOADER=auto"
+      # z3 replaces the test default, c4-highmem-4-lssd, which minicloud does not have.
+      # minicloud/gce.yaml is left out because it adds a local SSD.
+      test_config: '["test-cases/longevity/longevity-10gb-3h.yaml", "configurations/gce/z3-highmem-8-highlssd.yaml", "configurations/minicloud/sanity.yaml", "configurations/minicloud/sanity-10gb-3h.yaml", "configurations/minicloud.yaml"]'
+    labels:
+      - "sanity"
 
   # --- Additional AWS jobs (from additional-aws-trigger.jenkinsfile) ---
   - job_name: "longevity/longevity-10gb-3h-test"

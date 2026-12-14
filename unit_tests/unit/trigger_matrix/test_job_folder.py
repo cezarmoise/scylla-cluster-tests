@@ -24,6 +24,7 @@ from sdcm.utils.trigger_matrix.versions import determine_job_folder
         pytest.param("master:latest", "scylla-master", id="master_latest"),
         pytest.param("master:all", "scylla-master", id="master_all"),
         pytest.param("master", "scylla-master", id="bare_master"),
+        pytest.param("2027.1.0~dev-0.20261213.d1b67caed19e", "scylla-master", id="master_nightly_tag"),
         pytest.param("2025.4", "scylla-2025.4", id="two_part_version"),
         pytest.param("2025.4.0", "scylla-2025.4", id="three_part_version"),
         pytest.param("5.2.1", "scylla-5.2", id="oss_version"),
@@ -40,7 +41,7 @@ from sdcm.utils.trigger_matrix.versions import determine_job_folder
     ],
 )
 def test_version_to_folder(version, expected):
-    """Master versions map to scylla-master; release, full-tag and rc versions map to scylla-<major.minor>."""
+    """Master versions, nightly tags included, map to scylla-master; release, full-tag and rc versions map to scylla-<major.minor>."""
     assert determine_job_folder(version) == expected
 
 

@@ -87,6 +87,9 @@ FULL_VERSION_TAG_RE = re.compile(
     r"|\.rc\d+\.\d+\.\d{8}\.[0-9a-f]+(?:\.\d+)?)$"
 )
 
+# `dev` is only in master builds: 2026.4.0~dev-0.20260804.9a3aba9e452a
+DEV_VERSION_TAG_RE = re.compile(r"^\d+\.\d+\.\d+[~.-]dev\b")
+
 # The dotted RC spelling alone, with no trailing packaging revision: 2026.3.0.rc1.0.20260730.726f67a532e2.
 # Narrower than FULL_VERSION_TAG_RE on purpose: a string matching it is already the exact GCE
 # `scylla_version` label (after dots become dashes), while any revision suffix (`.1`, `-1`) is not part

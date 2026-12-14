@@ -21,6 +21,7 @@ import logging
 import os
 
 from sdcm.utils.trigger_matrix.config import load_matrix_config
+from sdcm.utils.trigger_matrix.constants import IMAGE_PARAMS
 from sdcm.utils.trigger_matrix.errors import JenkinsTriggerError, TriggerMatrixError
 from sdcm.utils.trigger_matrix.filters import filter_jobs
 from sdcm.utils.trigger_matrix.jenkins_client import JenkinsClient
@@ -110,6 +111,7 @@ def trigger_matrix_versions(
     image_arch: str | None = None,
     version_resolution: str | None = None,
     report_dir: str | None = None,
+    images: dict[str, str] | None = None,
     **overrides,
 ) -> dict:
     """Trigger the matrix once per Scylla version, then wait for all wait-mode builds together.
@@ -120,6 +122,8 @@ def trigger_matrix_versions(
 
     Args:
         versions: (scylla_version, filter_version) pairs, as `trigger_matrix` takes them.
+        images: The image the trigger was started with, by backend. Only a matrix with
+            pass_images gives it to its jobs.
         The other arguments are those of `trigger_matrix`.
 
     Raises:
@@ -159,6 +163,7 @@ def trigger_matrix_versions(
             image_arch=image_arch,
             version_resolution=version_resolution,
             overrides=overrides,
+            images=images or {},
             jenkins=jenkins,
         )
         pending_wait_jobs.extend(version_pending)
@@ -250,6 +255,7 @@ def _trigger_version(  # noqa: PLR0913, PLR0914
     image_arch: str | None,
     version_resolution: str | None,
     overrides: dict,
+    images: dict[str, str],
     jenkins: JenkinsClient,
 ) -> tuple[dict, list[_PendingWaitJob]]:
     """Filter, resolve and trigger the matrix for one Scylla version, without waiting.
@@ -291,10 +297,13 @@ def _trigger_version(  # noqa: PLR0913, PLR0914
     # build that was only published on some other backend (SCT-665).
     strategy = version_resolution or config.version_resolution
 
+    def passed_image(job: JobConfig) -> str:
+        return images.get(job.backend, "") if config.pass_images else ""
+
     def job_target(job: JobConfig) -> BackendTarget | None:
         # Not keyed by job_name: the same job runs in the matrix more than once, on
         # different regions/architectures.
-        if not job_uses_scylla_version(job, config.defaults, overrides):
+        if passed_image(job) or not job_uses_scylla_version(job, config.defaults, overrides):
             return None
         return target_for_job(job, config.defaults, region_override=overrides.get("region"))
 
@@ -334,9 +343,16 @@ def _trigger_version(  # noqa: PLR0913, PLR0914
                 continue
             job_version = versions_by_target.get(target, scylla_version)
 
+        if image := passed_image(job):
+            job_version = ""
         params = build_job_parameters(
             job, config.defaults, job_version, overrides, branch_source_version=filter_version
         )
+        if image:
+            params[IMAGE_PARAMS[job.backend]] = image
+            # an AMI exists in one region only: the one the trigger was started with
+            if job.backend == "aws" and overrides.get("region"):
+                params["region"] = overrides["region"]
         results["versions"][full_path] = params.get("scylla_version", "")
 
         if job.wait:

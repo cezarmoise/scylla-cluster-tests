@@ -25,6 +25,8 @@ VALID_BACKENDS = {"aws", "gce", "azure", "docker", "oci", "xcloud"}
 # Backends whose Scylla build is published as an image SCT looks up by version.
 # Scylla Cloud (xcloud) installs Scylla itself, so its jobs get scylla_version as requested.
 VALID_IMAGE_BACKENDS = {"aws", "gce", "azure", "oci"}
+# the job parameter that takes an image of each backend, for matrices with pass_images
+IMAGE_PARAMS = {"aws": "scylla_ami_id", "gce": "gce_image_db", "azure": "azure_image_db", "oci": "oci_image_db"}
 
 DEFAULT_ARCH = "x86_64"
 
