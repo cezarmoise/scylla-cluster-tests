@@ -13,7 +13,7 @@ table_definition: |
       key blob,
       c0 blob,
       PRIMARY KEY (key)
-  ) WITH compaction = {'class': 'IncrementalCompactionStrategy'};
+  ) WITH compaction = {'class': 'IncrementalCompactionStrategy', 'space_amplification_goal': '1.2'};
 
 columnspec:
   - name: key
