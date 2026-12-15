@@ -693,8 +693,16 @@ class GrafanaScreenShot(GrafanaEntity):
 
     @property
     def dashboards(self) -> list:
-        """The static dashboards plus any panels configured via `grafana_screenshot_panels`."""
-        return self.base_grafana_dashboards + list(self._params.get("grafana_screenshot_panels") or [])
+        """The static dashboards, Vector Search when vector-store runs, and those in `grafana_screenshot_panels`."""
+        configured = list(self._params.get("grafana_screenshot_panels") or [])
+        dashboards = list(self.base_grafana_dashboards)
+        vector_search = monitoring_ui.VectorSearchDashboard()
+        # BaseMonitorSet starts the monitoring stack with this dashboard whenever there are vector-store nodes
+        if (self._params.get("n_vector_store_nodes") or 0) > 0 and not any(
+            not entry.panel_title and entry.title == vector_search.title for entry in configured
+        ):
+            dashboards.append(vector_search)
+        return dashboards + configured
 
     def get_grafana_screenshot(self, node, local_dst):
         """Take a screenshot of each configured Grafana dashboard (or panel) and return local paths."""

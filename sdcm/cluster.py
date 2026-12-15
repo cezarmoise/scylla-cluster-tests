@@ -378,6 +378,16 @@ MONITORING_STACK_PORTS = {
     1514: "Promtail syslog",
 }
 
+# start-all.sh creates the Vector Search dashboard and its scrape jobs only when it gets `--vector-search <file>`
+VECTOR_SEARCH_TARGETS_FILE = "vector_search_servers.yml"
+# Only scylla-monitoring branches that ship this template know the `--vector-search` flag
+VECTOR_SEARCH_DASHBOARD_TEMPLATE = "grafana/scylla-vector-search.template.json"
+# The `cluster` label genconfig.py gives the Scylla targets (its `--cluster` default); the vector-search targets use
+# the same one, so the dashboard's cluster variable matches both
+MONITORING_CLUSTER_LABEL = "my-cluster"
+# The port the vector_search job of scylla-monitoring scrapes on every target, whatever the target says
+VECTOR_SEARCH_MONITORING_PORT = 6080
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -8679,6 +8689,45 @@ class BaseMonitorSet:
             self.configure_scylla_monitoring(node, sct_metrics=sct_metrics, alert_manager=False)
             self.start_scylla_monitoring(node)
 
+    @property
+    def vector_search_enabled(self) -> bool:
+        return (self.params.get("n_vector_store_nodes") or 0) > 0
+
+    def vector_search_targets(self, cloud_prometheus: bool) -> list[dict]:
+        """The vector-store nodes as Prometheus file_sd entries, one per DC, labelled like the Scylla targets.
+
+        The targets are bare addresses: the vector_search job of scylla-monitoring appends `:6080` to every target
+        (its `__port__` check never matches), so `ip:port` would become `ip:port:6080` and never be scraped.
+
+        With cloud Prometheus the vector-store metrics come from there, so the file stays empty: start-all.sh still
+        needs it to create the Vector Search dashboard.
+        """
+        vector_store_cluster = getattr(self.targets.get("db_cluster"), "vector_store_cluster", None)
+        if cloud_prometheus or not vector_store_cluster:
+            return []
+        if (port := self.params.get("vector_store_port")) != VECTOR_SEARCH_MONITORING_PORT:
+            self.log.warning(
+                "vector_store_port is %s, but scylla-monitoring scrapes vector-store on port %s only: "
+                "the Vector Search dashboard will have no vector-store metrics",
+                port,
+                VECTOR_SEARCH_MONITORING_PORT,
+            )
+        targets_per_dc = {}
+        for vs_node in vector_store_cluster.nodes:
+            targets_per_dc.setdefault(
+                vs_node.region,
+                {"labels": {"cluster": MONITORING_CLUSTER_LABEL, "dc": vs_node.region}, "targets": []},
+            )["targets"].append(normalize_ipv6_url(getattr(vs_node, self.DB_NODES_IP_ADDRESS)))
+        return list(targets_per_dc.values())
+
+    def _write_vector_search_targets(self, node, cloud_prometheus: bool) -> None:
+        # Written as a whole, never through `_remote_yaml`: an empty list must still become a file (`[]`), or docker
+        # mounts the missing path as a directory and Prometheus can't read it
+        content = yaml.safe_dump(self.vector_search_targets(cloud_prometheus))
+        node.remoter.run(
+            f"printf '%s' {shlex.quote(content)} > {self.monitoring_conf_dir}/{VECTOR_SEARCH_TARGETS_FILE}"
+        )
+
     @retrying(
         n=5,
         sleep_time=10,
@@ -8757,6 +8806,9 @@ class BaseMonitorSet:
                     if not cloud_prometheus:
                         exporter_yaml.extend(node_export_targets_per_dc.values())
 
+                if self.vector_search_enabled:
+                    self._write_vector_search_targets(node, cloud_prometheus)
+
                 if cloud_prometheus:
                     node.remoter.run(
                         shell_script_cmd(f"""\
@@ -8802,6 +8854,18 @@ class BaseMonitorSet:
         scylla_manager_servers_arg = ""
         if self.params.get("use_mgmt"):
             scylla_manager_servers_arg = f'-N `realpath "{self.monitoring_conf_dir}/scylla_manager_servers.yml"`'
+        # The script runs inside `bash -ce '...'`: no single quotes in it. An older monitor_branch has no
+        # `--vector-search`, and start-all.sh would fail on it, so check for the dashboard template first.
+        vector_search_check = ""
+        vector_search_arg = ""
+        if self.vector_search_enabled:
+            # one line: it goes into the dedented script below
+            vector_search_check = (
+                f'VECTOR_SEARCH_ARG=""; if [ -e {VECTOR_SEARCH_DASHBOARD_TEMPLATE} ]; then '
+                f'VECTOR_SEARCH_ARG="--vector-search $(realpath "{self.monitoring_conf_dir}/{VECTOR_SEARCH_TARGETS_FILE}")"; '
+                'else echo "WARNING: this monitoring stack has no Vector Search dashboard, starting it without one" >&2; fi'
+            )
+            vector_search_arg = "$VECTOR_SEARCH_ARG"
 
         # clear alert manager configuration to the minimal need config
         with node._remote_yaml(
@@ -8818,11 +8882,12 @@ class BaseMonitorSet:
             cd -P {self.monitor_install_path}
             mkdir -p {self.monitoring_data_dir}
             echo "" > UA.sh
+            {vector_search_check}
             PATH=$PATH:/usr/sbin ./start-all.sh \
             -D "--label-file {labels_file} --env RENDERING_VIEWPORT_MAX_HEIGHT=15000 --env RENDERING_VIEWPORT_DEVICE_SCALE_FACTOR=4" \
             -s `realpath "{self.monitoring_conf_dir}/scylla_servers.yml"` \
             -n `realpath "{self.monitoring_conf_dir}/node_exporter_servers.yml"` \
-            {scylla_manager_servers_arg} \
+            {scylla_manager_servers_arg} {vector_search_arg} \
             -d `realpath "{self.monitoring_data_dir}"` -l -v master,{self.monitoring_version} \
             -b "--web.enable-admin-api --storage.tsdb.retention.time={self.prometheus_retention}" \
             -c 'GF_USERS_DEFAULT_THEME=dark'

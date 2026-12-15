@@ -70,7 +70,8 @@ class MonitoringConfigMixin(BaseModel):
     grafana_screenshot_panels: list[GrafanaPanelScreenshot] = SctField(
         default=[],
         description="Extra Grafana screenshots to capture at log-collection time, "
-        "on top of the Overview and Per Server Metrics Nemesis dashboards SCT always captures. "
+        "on top of the Overview and Per Server Metrics Nemesis dashboards SCT always captures, "
+        "and the Vector Search dashboard it captures when `n_vector_store_nodes` > 0. "
         "Omit `panel_title` to capture the whole dashboard (e.g. Alternator or Gemini). "
         "Dashboard and panel titles are both matched as substrings, and `resolution` defaults to (1920, 4000).<br>"
         "YAML example:<br>"

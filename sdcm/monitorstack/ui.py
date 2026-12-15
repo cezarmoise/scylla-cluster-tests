@@ -24,3 +24,12 @@ class ServerMetricsNemesisDashboard(Dashboard):
     title = "Scylla Per Server Metrics Nemesis"
     path = "dashboard/db/{dashboard_name}-{version}"
     resolution = (1920, 15000)
+
+
+class VectorSearchDashboard(Dashboard):
+    """The scylla-monitoring Vector Search dashboard, created only when vector-store nodes are monitored."""
+
+    name = "vector-search"
+    title = "Vector Search"
+    path = "d/vector-search-{version}/{dashboard_name}"
+    resolution = (1920, 4000)

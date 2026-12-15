@@ -133,7 +133,7 @@ Enable kernel panic detection by monitoring cloud instance console output for pa
 
 ## **grafana_screenshot_panels** / SCT_GRAFANA_SCREENSHOT_PANELS
 
-Extra Grafana screenshots to capture at log-collection time, on top of the Overview and Per Server Metrics Nemesis dashboards SCT always captures. Omit `panel_title` to capture the whole dashboard (e.g. Alternator or Gemini). Dashboard and panel titles are both matched as substrings, and `resolution` defaults to (1920, 4000).<br>YAML example:<br>[`grafana_screenshot_panels`](#grafana_screenshot_panels):<br>&nbsp;&nbsp;- dashboard_title: "Gemini"<br>&nbsp;&nbsp;- dashboard_title: "Detailed"<br>&nbsp;&nbsp;&nbsp;&nbsp;panel_title: "LSA total memory"<br>&nbsp;&nbsp;- dashboard_title: "Overview"<br>&nbsp;&nbsp;&nbsp;&nbsp;panel_title: "Total Disk Usage"<br>&nbsp;&nbsp;&nbsp;&nbsp;resolution: [1920, 800]
+Extra Grafana screenshots to capture at log-collection time, on top of the Overview and Per Server Metrics Nemesis dashboards SCT always captures, and the Vector Search dashboard it captures when [`n_vector_store_nodes`](vector-store.md#n_vector_store_nodes) > 0. Omit `panel_title` to capture the whole dashboard (e.g. Alternator or Gemini). Dashboard and panel titles are both matched as substrings, and `resolution` defaults to (1920, 4000).<br>YAML example:<br>[`grafana_screenshot_panels`](#grafana_screenshot_panels):<br>&nbsp;&nbsp;- dashboard_title: "Gemini"<br>&nbsp;&nbsp;- dashboard_title: "Detailed"<br>&nbsp;&nbsp;&nbsp;&nbsp;panel_title: "LSA total memory"<br>&nbsp;&nbsp;- dashboard_title: "Overview"<br>&nbsp;&nbsp;&nbsp;&nbsp;panel_title: "Total Disk Usage"<br>&nbsp;&nbsp;&nbsp;&nbsp;resolution: [1920, 800]
 
 **default:** []
 

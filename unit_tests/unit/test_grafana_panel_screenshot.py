@@ -345,3 +345,32 @@ def test_monitor_screenshots_extra_dashboards_only_when_configured(monkeypatch, 
     names = [dashboard.name for dashboard in captured]
     assert len(names) == len(expected_names)
     assert all(name.endswith(expected) for name, expected in zip(names, expected_names))
+
+
+@pytest.mark.parametrize(
+    "n_vector_store_nodes,panels,expected_names",
+    [
+        (0, [], ["overview", "per-server-metrics-nemesis"]),
+        (None, [], ["overview", "per-server-metrics-nemesis"]),
+        (2, [], ["overview", "per-server-metrics-nemesis", "vector-search"]),
+        (
+            2,
+            [GrafanaPanelScreenshot(dashboard_title="Vector Search")],
+            ["overview", "per-server-metrics-nemesis", "vector_search"],
+        ),
+        (
+            2,
+            [GrafanaPanelScreenshot(dashboard_title="Vector Search", panel_title="Status")],
+            ["overview", "per-server-metrics-nemesis", "vector-search", "vector_search-status"],
+        ),
+    ],
+)
+def test_monitor_screenshots_vector_search_only_with_vector_store(n_vector_store_nodes, panels, expected_names):
+    """Vector Search is captured only with vector-store nodes, and once if a test also lists the whole dashboard."""
+    collector = GrafanaScreenShot(name="grafana-screenshot")
+    collector.set_params({"n_vector_store_nodes": n_vector_store_nodes, "grafana_screenshot_panels": panels})
+
+    names = [dashboard.name for dashboard in collector.dashboards]
+    # the nemesis dashboard name starts with the test name, when there is one
+    assert len(names) == len(expected_names)
+    assert all(name.endswith(expected) for name, expected in zip(names, expected_names))
