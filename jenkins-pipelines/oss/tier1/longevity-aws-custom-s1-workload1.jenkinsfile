@@ -11,5 +11,5 @@ longevityPipeline(
     availability_zone: 'a',
     provision_type: 'on_demand',
     test_name: 'longevity_test.LongevityTest.test_custom_time',
-    test_config: 'test-cases/longevity/longevity-aws-custom-s1-workload1.yaml',
+    test_config: '''["test-cases/longevity/longevity-aws-custom-s1-workload1.yaml", "configurations/sstable-format-mu.yaml"]''',
 )

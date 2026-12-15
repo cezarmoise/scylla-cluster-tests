@@ -8,5 +8,5 @@ longevityPipeline(
     oci_region_name: 'us-phoenix-1',
     instance_provision: 'on_demand', // DenseIO OCI shapes cannot be 'spot'
     test_name: 'longevity_test.LongevityTest.test_custom_time',
-    test_config: '''["test-cases/longevity/longevity-100gb-4h-cql-stress.yaml", "configurations/oci/longevity-100gb-4h-cql-stress.yaml"]''',
+    test_config: '''["test-cases/longevity/longevity-100gb-4h-cql-stress.yaml", "configurations/oci/longevity-100gb-4h-cql-stress.yaml", "configurations/sstable-format-mu.yaml"]''',
 )

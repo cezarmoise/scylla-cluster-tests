@@ -1,0 +1,5 @@
+# Write new SSTables in the `mu` format, which stores post-compression positions in the index.
+# Requires ScyllaDB master: releases up to 2026.4 do not accept this value.
+# Remove this file and its uses once `mu` is the default sstable format on ScyllaDB master.
+append_scylla_yaml:
+  sstable_format: 'mu'
