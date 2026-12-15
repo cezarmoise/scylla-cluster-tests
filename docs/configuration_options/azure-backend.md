@@ -4,8 +4,6 @@
 
 Microsoft Azure provisioning.
 
-**13 options.**
-
 
 <a id="azure_image_db"></a>
 

@@ -20,7 +20,7 @@ For the full developer guide including architecture details, configuration refer
 
 **New nemesis must implement disruption logic directly in `disrupt()`, not delegate to `NemesisRunner.disrupt_*()` methods.**
 
-The runner's `disrupt_*()` methods are legacy code (~6000 lines) being progressively extracted into dedicated nemesis classes (Phase 3 of the nemesis rework). Writing new nemesis that call `self.runner.disrupt_*()` adds to the legacy debt instead of reducing it. Place your logic in `disrupt()` so the nemesis is self-contained and testable in isolation.
+The runner's `disrupt_*()` methods are legacy code being progressively extracted into dedicated nemesis classes (Phase 3 of the nemesis rework). Writing new nemesis that call `self.runner.disrupt_*()` adds to the legacy debt instead of reducing it. Place your logic in `disrupt()` so the nemesis is self-contained and testable in isolation.
 
 ### Auto-Discovery Requires Correct Placement and Inheritance
 

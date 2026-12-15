@@ -6,8 +6,6 @@ A second database cluster used for comparison or migration testing -- the 'oracl
 Gemini runs, or a Cassandra cluster in migration tests. Named for the role, not for Gemini,
 since other test types use it too.
 
-**10 options.**
-
 
 <a id="append_scylla_args_oracle"></a>
 

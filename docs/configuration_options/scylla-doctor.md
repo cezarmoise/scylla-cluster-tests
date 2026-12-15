@@ -6,8 +6,6 @@ The scylla-doctor diagnostic tool. It is both a subject under test (the artifact
 and assert on its findings) and a diagnostic collected on failure, which is why it is its own
 group rather than part of log collection.
 
-**6 options.**
-
 
 <a id="run_scylla_doctor"></a>
 

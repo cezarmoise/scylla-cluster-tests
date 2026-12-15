@@ -4,8 +4,6 @@
 
 The EMR cluster that runs the Spark migrator job.
 
-**13 options.**
-
 
 <a id="emr_applications"></a>
 

@@ -4,8 +4,6 @@
 
 Oracle Cloud Infrastructure provisioning.
 
-**10 options.**
-
 
 <a id="oci_image_db"></a>
 

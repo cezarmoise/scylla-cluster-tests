@@ -4,8 +4,6 @@
 
 Running against pre-existing hosts that SCT does not provision.
 
-**7 options.**
-
 
 <a id="db_nodes_private_ip"></a>
 

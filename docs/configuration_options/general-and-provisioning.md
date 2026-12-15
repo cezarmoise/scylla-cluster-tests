@@ -5,8 +5,6 @@
 Cluster topology, region/AZ placement, instance provisioning, credentials and test-level
 plumbing. Options here apply to every backend and every test type.
 
-**85 options.**
-
 
 <a id="adaptive_timeout_multipliers"></a>
 
@@ -49,7 +47,7 @@ SCT agent section: a lightweight service installed on DB, loader and monitor nod
 
 **default:** the defaults of its options
 
-**type:** section (6 options below)
+**type:** section (options below)
 
 
 <a id="agent.enabled"></a>

@@ -4,8 +4,6 @@
 
 The migration job itself: source and target keyspaces/tables and validation.
 
-**9 options.**
-
 
 <a id="migrator_run_validator"></a>
 

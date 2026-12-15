@@ -5,8 +5,6 @@
 Which Scylla to install and how it is configured: repos, versions, distro,
 `scylla.yaml`/command-line options, experimental features, authentication and encryption.
 
-**45 options.**
-
 
 <a id="append_scylla_args"></a>
 

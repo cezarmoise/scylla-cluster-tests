@@ -97,10 +97,10 @@ export SCT_REUSE_CLUSTER=$(cat ~/sct-results/latest/test_id)
 - `unit_tests/` - Unit and integration tests for SCT components
 
 **Unit Tests Directory Structure (`unit_tests/`):**
-- `unit_tests/unit/` - Pure unit tests (~110 files). These get `fake_remoter` and
+- `unit_tests/unit/` - Pure unit tests. These get `fake_remoter` and
   `mock_cloud_services` autouse fixtures automatically via `unit_tests/unit/conftest.py`.
   Subdirectories: `k8s/`, `nemesis/`, `provisioner/`, `rest/`, `vector_store/`.
-- `unit_tests/integration/` - Integration tests (~29 files) that require external services
+- `unit_tests/integration/` - Integration tests that require external services
   (Docker, AWS, GCE, Azure). Docker fixtures (`docker_scylla`, etc.) are in
   `unit_tests/integration/conftest.py`.
 - `unit_tests/lib/` - Shared test utilities: `fake_remoter.py`, `fake_events.py`,

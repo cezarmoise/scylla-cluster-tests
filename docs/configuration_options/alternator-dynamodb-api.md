@@ -5,8 +5,6 @@
 Scylla's DynamoDB-compatible API: the endpoint, write isolation, load-balancing and the
 credentials the tests use against it.
 
-**10 options.**
-
 
 <a id="alternator_access_key_id"></a>
 

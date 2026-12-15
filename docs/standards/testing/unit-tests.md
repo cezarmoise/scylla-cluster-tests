@@ -46,5 +46,5 @@ bug.
 
 Sources: the former `AGENTS.md` section Unit Testing Guidelines,
 `skills/writing-unit-tests/SKILL.md`, `skills/writing-integration-tests/SKILL.md`,
-`skills/code-review/SKILL.md` checks 5 and 13, and the code: 349 test modules with
-top-level test functions.
+`skills/code-review/SKILL.md` checks 5 and 13, and the code: top-level test
+functions in most test modules.

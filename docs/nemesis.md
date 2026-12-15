@@ -84,7 +84,7 @@ sdcm/nemesis/
     └── node_operations.py   # iptables blocking, SIGSTOP/SIGCONT helpers
 ```
 
-> **Note:** The `__init__.py` file in `sdcm/nemesis/` is still large (~6000 lines) because it contains all `disrupt_*` methods on `NemesisRunner`. These methods are being progressively extracted into dedicated modules under `monkey/` as part of the ongoing nemesis rework (Phase 3).
+> **Note:** The `__init__.py` file in `sdcm/nemesis/` is still large because it contains all `disrupt_*` methods on `NemesisRunner`. These methods are being progressively extracted into dedicated modules under `monkey/` as part of the ongoing nemesis rework (Phase 3).
 
 ## How to Run Nemesis
 

@@ -4,8 +4,6 @@
 
 Running the cluster as local Docker containers.
 
-**2 options.**
-
 
 <a id="docker_image"></a>
 

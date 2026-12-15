@@ -4,8 +4,6 @@
 
 Jepsen consistency test runs.
 
-**4 options.**
-
 
 <a id="jepsen_scylla_repo"></a>
 

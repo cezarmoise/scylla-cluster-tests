@@ -4,8 +4,6 @@
 
 The monitoring stack, event severities, Argus reporting and email reports.
 
-**16 options.**
-
 
 <a id="argus_email_report_template"></a>
 

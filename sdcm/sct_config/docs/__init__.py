@@ -193,9 +193,9 @@ class ConfigDocs:
 
     @classmethod
     def type_text(cls, field) -> str:
-        """The type of an option as shown in the docs; a section shows how many options it holds."""
+        """The type of an option as shown in the docs; a section points to its options below it."""
         if cls.is_section_model(field.annotation):
-            return f"section ({len(field.annotation.model_fields)} options below)"
+            return "section (options below)"
         input_type_meta = next((m for m in (field.metadata or []) if isinstance(m, InputType)), None)
         output_type = cls.annotation_text(field.annotation)
         if not input_type_meta:

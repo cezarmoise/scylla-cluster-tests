@@ -4,8 +4,6 @@
 
 Loading pre-built SSTables into a running cluster via nodetool refresh.
 
-**3 options.**
-
 
 <a id="sstable_file"></a>
 

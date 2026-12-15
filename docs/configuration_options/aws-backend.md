@@ -5,8 +5,6 @@
 AWS-specific provisioning: AMIs, EC2 instance and disk settings, placement groups, capacity
 reservations and dedicated hosts.
 
-**23 options.**
-
 
 <a id="ami_db_scylla_user"></a>
 

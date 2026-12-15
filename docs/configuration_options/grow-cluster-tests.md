@@ -4,8 +4,6 @@
 
 Scaling the cluster up and down during a test.
 
-**2 options.**
-
 
 <a id="cassandra_stress_population_size"></a>
 

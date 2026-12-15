@@ -38,8 +38,6 @@ Everything else here is loader-side and applies whatever the tool: [`stress_imag
 the [`stress_multiplier`](#stress_multiplier) options, [`stress_duration`](#stress_duration), [`prepare_stress_duration`](#prepare_stress_duration) and
 [`stop_test_on_stress_failure`](#stop_test_on_stress_failure).
 
-**77 options.**
-
 
 <a id="add_cs_user_profiles_extra_tables"></a>
 

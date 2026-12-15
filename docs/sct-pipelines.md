@@ -26,7 +26,7 @@ For how the test method and `test_config` YAML are written, see [writing a test]
 
 ## The standard flow: `longevityPipeline`
 
-`longevityPipeline` is used by about 900 jobs: longevity, features, gemini, nemesis, tier1/2 and
+`longevityPipeline` is used by most jobs: longevity, features, gemini, nemesis, tier1/2 and
 all Scylla Operator (k8s) longevity jobs. Most other pipelines are variations of it.
 
 ```mermaid

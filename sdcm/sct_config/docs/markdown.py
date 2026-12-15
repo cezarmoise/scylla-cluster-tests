@@ -123,7 +123,6 @@ class MarkdownPagesRenderer(Renderer[dict[str, str]]):
         page = f"# {group.title}\n\n[← All configuration options](../{pathlib.Path(self.INDEX).name})\n"
         if group.blurb:
             page += f"\n{group.blurb}\n"
-        page += f"\n**{len(group.options)} options.**\n"
         page += "".join(self.entry(option) for option in group.options)
         return self.link_option_mentions(page, links, f"{self.slug(group.title)}.md")
 
@@ -131,14 +130,12 @@ class MarkdownPagesRenderer(Renderer[dict[str, str]]):
         """The index page: how options are set, the groups, and every option alphabetically."""
         docs_dir = pathlib.Path(self.DIR).name
         index = dedent(self.INDEX_HEADER).strip()
-        total = sum(len(group.options) for group in groups)
-        index += f"\n\n## Groups\n\n{total} options across {len(groups)} groups.\n\n"
-        index += "| Group | Options | What it covers |\n|---|---:|---|\n"
+        index += "\n\n## Groups\n\n| Group | What it covers |\n|---|---|\n"
         for group in groups:
             summary = " ".join(group.blurb.split())
             if len(summary) > 130:
                 summary = summary[:127].rsplit(" ", 1)[0] + "..."
-            index += f"| [{group.title}]({docs_dir}/{self.slug(group.title)}.md) | {len(group.options)} | {summary} |\n"
+            index += f"| [{group.title}]({docs_dir}/{self.slug(group.title)}.md) | {summary} |\n"
 
         index += "\n## All options, alphabetically\n\n| Option | Environment variable | Group |\n|---|---|---|\n"
         by_path = sorted(((option, group) for group in groups for option in group.options), key=lambda kv: kv[0].path)

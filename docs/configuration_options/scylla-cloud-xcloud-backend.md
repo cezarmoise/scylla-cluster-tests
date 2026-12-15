@@ -4,8 +4,6 @@
 
 Clusters provisioned through the Scylla Cloud API, including the legacy siren `cloud_*` options.
 
-**12 options.**
-
 
 <a id="cloud_cluster_id"></a>
 

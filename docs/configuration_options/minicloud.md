@@ -6,8 +6,6 @@ Minicloud is an AWS-API-compatible environment rather than a cloud of its own: i
 the `aws`, `gce` or `azure` cluster backend and an endpoint override, and these options control
 the local minicloud service.
 
-**26 options.**
-
 
 <a id="minicloud_azure_scratch_resource_group"></a>
 

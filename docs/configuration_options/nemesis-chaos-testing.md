@@ -4,8 +4,6 @@
 
 Which disruptions run, how often, and how targets are selected.
 
-**12 options.**
-
 
 <a id="nemesis_add_node_cnt"></a>
 

@@ -4,8 +4,6 @@
 
 Kafka deployment and connector configuration for CDC testing.
 
-**2 options.**
-
 
 <a id="kafka_backend"></a>
 

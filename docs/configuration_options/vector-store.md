@@ -4,8 +4,6 @@
 
 The Vector Store service under test alongside Scylla.
 
-**12 options.**
-
 
 <a id="n_vector_store_nodes"></a>
 

@@ -38,39 +38,37 @@ concerns first, then one page per backend, then one per test type.
 
 ## Groups
 
-567 options across 29 groups.
-
-| Group | Options | What it covers |
-|---|---:|---|
-| [General and provisioning](configuration_options/general-and-provisioning.md) | 85 | Cluster topology, region/AZ placement, instance provisioning, credentials and test-level plumbing. Options here apply to every... |
-| [Scylla installation and configuration](configuration_options/scylla-installation-and-configuration.md) | 45 | Which Scylla to install and how it is configured: repos, versions, distro, `scylla.yaml`/command-line options, experimental... |
-| [Nemesis (chaos testing)](configuration_options/nemesis-chaos-testing.md) | 12 | Which disruptions run, how often, and how targets are selected. |
-| [Stress commands and load generation](configuration_options/stress-commands-and-load-generation.md) | 77 | The load applied to the cluster: stress tool command lines, loader-side settings and stress duration. **Which option belongs... |
-| [Monitoring, events and reporting](configuration_options/monitoring-events-and-reporting.md) | 16 | The monitoring stack, event severities, Argus reporting and email reports. |
-| [Logs, diagnostics and teardown](configuration_options/logs-diagnostics-and-teardown.md) | 13 | How logs and diagnostics are collected, and what happens to the resources when the test ends. |
-| [Scylla Doctor](configuration_options/scylla-doctor.md) | 6 | The scylla-doctor diagnostic tool. It is both a subject under test (the artifact tests run it and assert on its findings) and... |
-| [Scylla Manager](configuration_options/scylla-manager.md) | 28 | Scylla Manager server and agent: versions, repos and backup/restore settings. |
-| [Auxiliary DB cluster (oracle / Cassandra)](configuration_options/auxiliary-db-cluster-oracle-cassandra.md) | 10 | A second database cluster used for comparison or migration testing -- the 'oracle' cluster in Gemini runs, or a Cassandra... |
-| [Alternator (DynamoDB API)](configuration_options/alternator-dynamodb-api.md) | 10 | Scylla's DynamoDB-compatible API: the endpoint, write isolation, load-balancing and the credentials the tests use against it. |
-| [Vector Store](configuration_options/vector-store.md) | 12 | The Vector Store service under test alongside Scylla. |
-| [Kafka / CDC connectors](configuration_options/kafka-cdc-connectors.md) | 2 | Kafka deployment and connector configuration for CDC testing. |
-| [AWS backend](configuration_options/aws-backend.md) | 23 | AWS-specific provisioning: AMIs, EC2 instance and disk settings, placement groups, capacity reservations and dedicated hosts. |
-| [GCE backend](configuration_options/gce-backend.md) | 24 | Google Compute Engine provisioning. |
-| [Azure backend](configuration_options/azure-backend.md) | 13 | Microsoft Azure provisioning. |
-| [OCI backend](configuration_options/oci-backend.md) | 10 | Oracle Cloud Infrastructure provisioning. |
-| [Kubernetes backends (EKS/GKE/kind)](configuration_options/kubernetes-backends-eks-gke-kind.md) | 43 | Scylla Operator deployments: EKS, GKE and local kind clusters. |
-| [Docker backend](configuration_options/docker-backend.md) | 2 | Running the cluster as local Docker containers. |
-| [Baremetal backend](configuration_options/baremetal-backend.md) | 7 | Running against pre-existing hosts that SCT does not provision. |
-| [Scylla Cloud (xcloud) backend](configuration_options/scylla-cloud-xcloud-backend.md) | 12 | Clusters provisioned through the Scylla Cloud API, including the legacy siren `cloud_*` options. |
-| [Minicloud](configuration_options/minicloud.md) | 26 | Minicloud is an AWS-API-compatible environment rather than a cloud of its own: it runs with the `aws`, `gce` or `azure`... |
-| [Longevity tests](configuration_options/longevity-tests.md) | 14 | Options specific to long-running longevity test scenarios. |
-| [Performance regression tests](configuration_options/performance-regression-tests.md) | 26 | Throughput/latency measurement runs, including gradual-throughput steps and HDR histogram settings. |
-| [Upgrade tests](configuration_options/upgrade-tests.md) | 20 | Rolling upgrade and rollback scenarios: target versions and the load applied across the upgrade. |
-| [Grow cluster tests](configuration_options/grow-cluster-tests.md) | 2 | Scaling the cluster up and down during a test. |
-| [Refresh (sstable loading) tests](configuration_options/refresh-sstable-loading-tests.md) | 3 | Loading pre-built SSTables into a running cluster via nodetool refresh. |
-| [Jepsen tests](configuration_options/jepsen-tests.md) | 4 | Jepsen consistency test runs. |
-| [Amazon EMR (spark-migrator)](configuration_options/amazon-emr-spark-migrator.md) | 13 | The EMR cluster that runs the Spark migrator job. |
-| [Spark migrator (Cassandra to Scylla)](configuration_options/spark-migrator-cassandra-to-scylla.md) | 9 | The migration job itself: source and target keyspaces/tables and validation. |
+| Group | What it covers |
+|---|---|
+| [General and provisioning](configuration_options/general-and-provisioning.md) | Cluster topology, region/AZ placement, instance provisioning, credentials and test-level plumbing. Options here apply to every... |
+| [Scylla installation and configuration](configuration_options/scylla-installation-and-configuration.md) | Which Scylla to install and how it is configured: repos, versions, distro, `scylla.yaml`/command-line options, experimental... |
+| [Nemesis (chaos testing)](configuration_options/nemesis-chaos-testing.md) | Which disruptions run, how often, and how targets are selected. |
+| [Stress commands and load generation](configuration_options/stress-commands-and-load-generation.md) | The load applied to the cluster: stress tool command lines, loader-side settings and stress duration. **Which option belongs... |
+| [Monitoring, events and reporting](configuration_options/monitoring-events-and-reporting.md) | The monitoring stack, event severities, Argus reporting and email reports. |
+| [Logs, diagnostics and teardown](configuration_options/logs-diagnostics-and-teardown.md) | How logs and diagnostics are collected, and what happens to the resources when the test ends. |
+| [Scylla Doctor](configuration_options/scylla-doctor.md) | The scylla-doctor diagnostic tool. It is both a subject under test (the artifact tests run it and assert on its findings) and... |
+| [Scylla Manager](configuration_options/scylla-manager.md) | Scylla Manager server and agent: versions, repos and backup/restore settings. |
+| [Auxiliary DB cluster (oracle / Cassandra)](configuration_options/auxiliary-db-cluster-oracle-cassandra.md) | A second database cluster used for comparison or migration testing -- the 'oracle' cluster in Gemini runs, or a Cassandra... |
+| [Alternator (DynamoDB API)](configuration_options/alternator-dynamodb-api.md) | Scylla's DynamoDB-compatible API: the endpoint, write isolation, load-balancing and the credentials the tests use against it. |
+| [Vector Store](configuration_options/vector-store.md) | The Vector Store service under test alongside Scylla. |
+| [Kafka / CDC connectors](configuration_options/kafka-cdc-connectors.md) | Kafka deployment and connector configuration for CDC testing. |
+| [AWS backend](configuration_options/aws-backend.md) | AWS-specific provisioning: AMIs, EC2 instance and disk settings, placement groups, capacity reservations and dedicated hosts. |
+| [GCE backend](configuration_options/gce-backend.md) | Google Compute Engine provisioning. |
+| [Azure backend](configuration_options/azure-backend.md) | Microsoft Azure provisioning. |
+| [OCI backend](configuration_options/oci-backend.md) | Oracle Cloud Infrastructure provisioning. |
+| [Kubernetes backends (EKS/GKE/kind)](configuration_options/kubernetes-backends-eks-gke-kind.md) | Scylla Operator deployments: EKS, GKE and local kind clusters. |
+| [Docker backend](configuration_options/docker-backend.md) | Running the cluster as local Docker containers. |
+| [Baremetal backend](configuration_options/baremetal-backend.md) | Running against pre-existing hosts that SCT does not provision. |
+| [Scylla Cloud (xcloud) backend](configuration_options/scylla-cloud-xcloud-backend.md) | Clusters provisioned through the Scylla Cloud API, including the legacy siren `cloud_*` options. |
+| [Minicloud](configuration_options/minicloud.md) | Minicloud is an AWS-API-compatible environment rather than a cloud of its own: it runs with the `aws`, `gce` or `azure`... |
+| [Longevity tests](configuration_options/longevity-tests.md) | Options specific to long-running longevity test scenarios. |
+| [Performance regression tests](configuration_options/performance-regression-tests.md) | Throughput/latency measurement runs, including gradual-throughput steps and HDR histogram settings. |
+| [Upgrade tests](configuration_options/upgrade-tests.md) | Rolling upgrade and rollback scenarios: target versions and the load applied across the upgrade. |
+| [Grow cluster tests](configuration_options/grow-cluster-tests.md) | Scaling the cluster up and down during a test. |
+| [Refresh (sstable loading) tests](configuration_options/refresh-sstable-loading-tests.md) | Loading pre-built SSTables into a running cluster via nodetool refresh. |
+| [Jepsen tests](configuration_options/jepsen-tests.md) | Jepsen consistency test runs. |
+| [Amazon EMR (spark-migrator)](configuration_options/amazon-emr-spark-migrator.md) | The EMR cluster that runs the Spark migrator job. |
+| [Spark migrator (Cassandra to Scylla)](configuration_options/spark-migrator-cassandra-to-scylla.md) | The migration job itself: source and target keyspaces/tables and validation. |
 
 ## All options, alphabetically
 

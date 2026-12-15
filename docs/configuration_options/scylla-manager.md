@@ -4,8 +4,6 @@
 
 Scylla Manager server and agent: versions, repos and backup/restore settings.
 
-**28 options.**
-
 
 <a id="backup_bucket_backend"></a>
 

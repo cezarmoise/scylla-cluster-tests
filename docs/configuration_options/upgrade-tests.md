@@ -4,8 +4,6 @@
 
 Rolling upgrade and rollback scenarios: target versions and the load applied across the upgrade.
 
-**20 options.**
-
 
 <a id="disable_raft"></a>
 
