@@ -342,7 +342,7 @@ def _run_step(queues_hdr_tags, stress_cmds=None, step_params=None, step_duration
     instance = SimpleNamespace(
         log=logging.getLogger(__name__),
         run_stress_thread=lambda **_: next(started),
-        get_stress_results=lambda queue, store_results: [{"op rate": "1000"}],
+        stress_results_and_failures=lambda queue: ([{"op rate": "1000"}], 0),
     )
     return gradual_grow_module.PerformanceRegressionPredefinedStepsTest.run_step(
         instance,
@@ -367,21 +367,21 @@ def test_run_step_reports_the_tags_of_whatever_stress_tool_ran(queues_hdr_tags, 
     """
     _, decorator_input = _run_step(queues_hdr_tags)
     assert decorator_input.pop("stress_end") > 0
-    assert decorator_input == {"hdr_tags": expected}
+    assert decorator_input == {"hdr_tags": expected, "failed_commands": 0}
 
 
 def test_run_step_merges_the_tags_of_every_stress_queue():
     """A step running a write and a read command must report both, not just the first queue's."""
     _, decorator_input = _run_step([["WRITE-st"], ["READ-st"]])
     assert decorator_input.pop("stress_end") > 0
-    assert decorator_input == {"hdr_tags": ["WRITE-st", "READ-st"]}
+    assert decorator_input == {"hdr_tags": ["WRITE-st", "READ-st"], "failed_commands": 0}
 
 
 def test_run_step_deduplicates_repeated_tags():
     """Several commands of the same kind (split by -pop range) all report the same tag."""
     _, decorator_input = _run_step([["WRITE-st"], ["WRITE-st"]])
     assert decorator_input.pop("stress_end") > 0
-    assert decorator_input == {"hdr_tags": ["WRITE-st"]}
+    assert decorator_input == {"hdr_tags": ["WRITE-st"], "failed_commands": 0}
 
 
 def test_run_step_reports_when_the_stress_ended(monkeypatch):
@@ -394,14 +394,14 @@ def test_run_step_reports_when_the_stress_ended(monkeypatch):
     instance = SimpleNamespace(
         log=logging.getLogger(__name__),
         run_stress_thread=lambda **_: SimpleNamespace(hdr_tags=["fn--write"]),
-        get_stress_results=lambda queue, store_results: collected.append(queue) or [{"op rate": "1000"}],
+        stress_results_and_failures=lambda queue: (collected.append(queue) or [{"op rate": "1000"}], 0),
     )
     _, decorator_input = gradual_grow_module.PerformanceRegressionPredefinedStepsTest.run_step(
         instance, ["cmd-0", "cmd-1"], {}, None
     )
     assert len(collected) == 2
     # Taken after both commands' results, not before.
-    assert decorator_input == {"hdr_tags": ["fn--write"], "stress_end": 2.0}
+    assert decorator_input == {"hdr_tags": ["fn--write"], "stress_end": 2.0, "failed_commands": 0}
 
 
 def test_run_step_skips_a_queue_that_carries_no_tags():
@@ -411,13 +411,13 @@ def test_run_step_skips_a_queue_that_carries_no_tags():
     instance = SimpleNamespace(
         log=logging.getLogger(__name__),
         run_stress_thread=lambda **_: next(started),
-        get_stress_results=lambda queue, store_results: [{"op rate": "1000"}],
+        stress_results_and_failures=lambda queue: ([{"op rate": "1000"}], 0),
     )
     _, decorator_input = gradual_grow_module.PerformanceRegressionPredefinedStepsTest.run_step(
         instance, ["cmd-0", "cmd-1", "cmd-2"], {}, None
     )
     assert decorator_input.pop("stress_end") > 0
-    assert decorator_input == {"hdr_tags": ["WRITE-st"]}
+    assert decorator_input == {"hdr_tags": ["WRITE-st"], "failed_commands": 0}
 
 
 @pytest.mark.parametrize("stop_test_on_failure", [True, False])
@@ -432,12 +432,45 @@ def test_run_step_passes_stop_test_on_failure_to_every_stress_command(stop_test_
     instance = SimpleNamespace(
         log=logging.getLogger(__name__),
         run_stress_thread=run_stress_thread,
-        get_stress_results=lambda queue, store_results: [{"op rate": "1000"}],
+        stress_results_and_failures=lambda queue: ([{"op rate": "1000"}], 0),
     )
     gradual_grow_module.PerformanceRegressionPredefinedStepsTest.run_step(
         instance, ["cmd-0", "cmd-1"], {}, None, stop_test_on_failure=stop_test_on_failure
     )
     assert [params["stop_test_on_failure"] for params in started] == [stop_test_on_failure] * 2
+
+
+def test_run_step_counts_the_stress_commands_that_failed():
+    """run_step adds up the failed commands of every stress queue, for the rate search to fail the step."""
+    failures = iter([1, 0, 2])
+    instance = SimpleNamespace(
+        log=logging.getLogger(__name__),
+        run_stress_thread=lambda **_: SimpleNamespace(hdr_tags=["fn--write"]),
+        stress_results_and_failures=lambda queue: ([{"op rate": "1000"}], next(failures)),
+    )
+    results, decorator_input = gradual_grow_module.PerformanceRegressionPredefinedStepsTest.run_step(
+        instance, ["cmd-0", "cmd-1", "cmd-2"], {}, None
+    )
+    assert len(results) == 3
+    assert decorator_input["failed_commands"] == 3
+
+
+def test_stress_results_and_failures_counts_errors_but_not_a_killed_command():
+    """A command that ended with an error is a failure; one the test killed (a WARNING) is not."""
+    severity = gradual_grow_module.Severity
+    queue = SimpleNamespace(
+        parse_results=lambda: (
+            [{"op rate": "1000"}],
+            {
+                "loader-1": [(severity.ERROR, "Stress command completed with bad status 128: timeout")],
+                "loader-2": [(severity.WARNING, "Stress killed by test/teardown")],
+                "loader-3": [(severity.CRITICAL, "Stress command completed with bad status 1")],
+            },
+        )
+    )
+    results, failures = gradual_grow_module.PerformanceRegressionPredefinedStepsTest.stress_results_and_failures(queue)
+    assert results == [{"op rate": "1000"}]
+    assert failures == 2
 
 
 def test_latency_decorator_finds_the_tags_run_step_returns():

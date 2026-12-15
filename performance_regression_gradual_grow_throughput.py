@@ -817,12 +817,13 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
             stop_test_on_failure: False reports a failing stress command as an error instead of stopping the test
 
         Returns the step's results and a dict with, for latency_calculator_decorator, the HDR tags to build
-        the histograms of the step from, and 'stress_end': when the stress commands ended. The decorator
-        returns several minutes later, after its screenshots and uploads, so the time it returns at is not
-        the end of the load.
+        the histograms of the step from; 'stress_end': when the stress commands ended (the decorator returns
+        several minutes later, after its screenshots and uploads, so the time it returns at is not the end of
+        the load); and 'failed_commands': how many stress commands ended with an error.
         """
         results = []
         stress_queue = []
+        failed_commands = 0
         # The load's own time, also of a load that failed, for step_resource_usage: the decorator
         # around this method adds minutes of HDR parsing and Grafana screenshots after it
         self._step_load_start, self._step_load_end = time.time(), None
@@ -849,7 +850,9 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
                 stress_queue.append(self.run_stress_thread(**params))
 
             for stress in stress_queue:
-                results.extend(self.get_stress_results(queue=stress, store_results=False))
+                stress_results, stress_failures = self.stress_results_and_failures(stress)
+                results.extend(stress_results)
+                failed_commands += stress_failures
                 if results:
                     self.log.debug("One c-s command results: %s", results[-1])
         finally:
@@ -866,7 +869,22 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
             dict.fromkeys(tag for queue in stress_queue for tag in (getattr(queue, "hdr_tags", None) or []))
         )
         self.log.debug("HDR tags of the step, collected from %s stress queue(s): %s", len(stress_queue), hdr_tags)
-        return results, {"hdr_tags": hdr_tags, "stress_end": stress_end}
+        return results, {"hdr_tags": hdr_tags, "stress_end": stress_end, "failed_commands": failed_commands}
+
+    @staticmethod
+    def stress_results_and_failures(queue) -> tuple[list, int]:
+        """A stress queue's results, and how many of its commands ended with an error.
+
+        A command the test killed (a WARNING) is not a failure.
+        """
+        results, errors = queue.parse_results()
+        failures = sum(
+            1
+            for loader_errors in errors.values()
+            for severity, _ in loader_errors
+            if severity in (Severity.ERROR, Severity.CRITICAL)
+        )
+        return results, failures
 
     def _perf_stat_on_node(self, node) -> tuple[str, dict | None]:
         """`perf stat` the scylla process of one node, with the requests and local ops of the same window."""
@@ -1369,10 +1387,14 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
     ) -> tuple[bool, int | None] | None:
         """Run one fixed-rate step of the search, and record it in `total_summary`.
 
+        A stress command that fails in a step, as latte does when its requests time out over its retries at an
+        overloading rate, fails the step and is reported as an error instead of stopping the test: the search goes
+        on below that rate.
+
         Returns:
-            `(passed, throughput)` for a step with results; `(False, None)` for a step without results, which the
-            search runs once more; None when a loader ran out of CPU, after stopping the search, as the step
-            measured the loaders.
+            `(passed, throughput)` for a step with results, or for a step whose stress failed (`(False, 0)` when it
+            left no results); `(False, None)` for a step without results, which the search runs once more; None when
+            a loader ran out of CPU, after stopping the search, as the step measured the loaders.
         """
         step_params = self.search_step_params(workload=workload, rate=rate, p99_limit_ms=p99_limit_ms)
         step_start = time.time()
@@ -1383,6 +1405,7 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
             step_name=step_name,
             stress_num=stress_num,
             num_loaders=num_loaders,
+            stop_test_on_failure=False,
         )
         total_summary.update(step_summary)
         step = step_summary[step_name]
@@ -1397,7 +1420,16 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
         step["busiest_shard_util_pct"] = busiest_util
         util_limit = search.config.max_busiest_shard_util_pct
         within_util = util_limit is None or busiest_util is None or busiest_util <= util_limit
+        failed_commands = step.get("failed_commands", 0)
         if (latency := step_latency(step_name, step)) is None:
+            if failed_commands:
+                self.log.info(
+                    "Rate search step %s at %s op/s: %s stress commands failed, no results; passed: False",
+                    step_name,
+                    rate,
+                    failed_commands,
+                )
+                return False, 0
             self.log.info("Rate search step %s at %s op/s: no results", step_name, rate)
             return False, None
         p99, throughput = latency
@@ -1405,9 +1437,10 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
         # A step that couldn't send its rate shows a low P99 at a lower rate: it doesn't pass, whatever its
         # P99. A loader that lags goes over the limit too, as latte measures from the scheduled start.
         sent_rate = throughput >= rate * search.config.min_sent_ratio
-        passed = within_limit and sent_rate and within_util
+        passed = within_limit and sent_rate and within_util and not failed_commands
         self.log.info(
-            "Rate search step %s: %s op/s of %s; P99 within %s ms: %s; rate sent: %s; busiest shard: %s%s; passed: %s",
+            "Rate search step %s: %s op/s of %s; P99 within %s ms: %s; rate sent: %s; busiest shard: %s%s; "
+            "failed stress commands: %s; passed: %s",
             step_name,
             throughput,
             rate,
@@ -1416,6 +1449,7 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
             sent_rate,
             "not measured" if busiest_util is None else f"{busiest_util:.2f}%",
             "" if util_limit is None else f" (limit {util_limit:g}%: {within_util})",
+            failed_commands,
             passed,
         )
         return passed, throughput
@@ -1559,6 +1593,7 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
                 else int(step_rate),
                 "failed_ops": self._failed_ops(results),
                 "operation_time_s": self._operation_time_s(results),
+                "failed_commands": step_info.get("failed_commands", 0),
                 # When the stress ran, without the schema setup before it and the waits after it.
                 "stress_start": stress_start,
                 "stress_end": stress_end,

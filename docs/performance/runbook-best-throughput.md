@@ -94,7 +94,7 @@ Each step also has its own table, `<workload> - rate_<rate> - latencies`, with i
 run's `sct.log` (the Logs tab of the Argus run), every step has a line:
 
 ```
-Rate search step rate_1293750: 1293710 op/s of 1293750; P99 within 10 ms: True; rate sent: True; busiest shard: 98.84%; passed: True
+Rate search step rate_1293750: 1293710 op/s of 1293750; P99 within 10 ms: True; rate sent: True; busiest shard: 98.84%; failed stress commands: 0; passed: True
 ```
 
 `busiest shard` is the highest average reactor utilization of a DB shard during the step.
@@ -102,6 +102,10 @@ Rate search step rate_1293750: 1293710 op/s of 1293750; P99 within 10 ms: True; 
 A failing step's P99 is not a latency. latte measures each request from when it was scheduled, so in an
 overloaded step P99 shows how far the loaders fell behind. Compare failing steps by their throughput against
 their rate.
+
+A step whose stress command fails also fails, whatever its P99, and the search goes on below its rate. At a rate
+far over the limit, latte exits when requests time out over all its retries. The failure is an ERROR event,
+`LatteStressEvent`, and it doesn't stop the test, so the run ends as failed even when the search found a result.
 
 **How far to trust one run.** One run's number is good to about +-10%: four runs of 3 x i8g.4xlarge read found
 1.378M-1.566M op/s. The limit is the busiest shard, and the rate where it tips into overload moves 5-10% between

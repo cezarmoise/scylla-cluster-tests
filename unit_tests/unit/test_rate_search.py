@@ -351,7 +351,7 @@ def test_test_class_runs_fixed_rate_steps_at_the_searched_rates(monkeypatch):
     """The test class runs a fixed-rate step at each rate the search asks for."""
     run_steps = []
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         run_steps.append((step_name, throttle_step_dict))
         rate = int(throttle_step_dict["rate"])
         # P99 crosses 10 ms at 500k op/s.
@@ -375,7 +375,7 @@ def test_test_class_reruns_a_step_without_results_under_its_own_name():
     """A step without results runs again under its own '_retry' name."""
     run_steps = []
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         run_steps.append(step_name)
         rate = int(throttle_step_dict["rate"])
         if step_name == "rate_309839":
@@ -399,7 +399,7 @@ def test_test_class_fails_a_step_that_did_not_send_its_rate(monkeypatch):
         lambda **kwargs: SimpleNamespace(publish=lambda: events.append(kwargs)),
     )
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         rate = int(throttle_step_dict["rate"])
         # Low P99 up to 400k op/s, but above it only 90% of the rate is sent.
         return {step_name: _step_summary(rate, p99=1.0, throughput=rate if rate <= 400000 else round(rate * 0.9))}
@@ -420,6 +420,54 @@ def test_test_class_fails_a_step_that_did_not_send_its_rate(monkeypatch):
     assert not events
 
 
+def test_test_class_fails_a_step_whose_stress_failed_and_searches_lower():
+    """A step whose stress command failed, as latte does when its requests time out at an overloading rate, fails
+    even with a low P99, and the search goes on below it; the stress failure doesn't stop the test.
+    """
+    stop_flags = []
+
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **kwargs):
+        stop_flags.append(kwargs.get("stop_test_on_failure"))
+        rate = int(throttle_step_dict["rate"])
+        # Above 500k op/s a latte command exits on timeouts; the results it left before that look fine.
+        summary = _step_summary(rate, p99=1.0, throughput=rate)
+        return {step_name: summary | {"failed_commands": 1 if rate > 500000 else 0}}
+
+    test_class, instance, workload = _test_instance(run_gradual_step)
+    search = RateSearch(config=RateSearchConfig(max_steps=4), shards=40)
+    test_class.run_rate_search(
+        instance, workload=workload, search=search, total_summary={}, stress_num=1, num_loaders=4
+    )
+    assert [(rate, passed) for rate, passed, _ in search.steps] == [
+        (309839, True),
+        (862330, False),
+        (516898, False),
+        (400194, True),
+    ]
+    assert search.highest_passing == 400194
+    assert stop_flags == [False] * 4
+
+
+def test_test_class_fails_a_step_whose_stress_failed_without_results():
+    """A step whose stress failed and left no results fails at once: it is not a collection error to run again."""
+    run_steps = []
+
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
+        run_steps.append(step_name)
+        rate = int(throttle_step_dict["rate"])
+        if rate > 500000:
+            return {step_name: {"rate": rate, "cycles": [], "failed_commands": 4}}
+        return {step_name: _step_summary(rate, p99=1.0, throughput=rate)}
+
+    test_class, instance, workload = _test_instance(run_gradual_step)
+    search = RateSearch(config=RateSearchConfig(max_steps=3), shards=40)
+    test_class.run_rate_search(
+        instance, workload=workload, search=search, total_summary={}, stress_num=1, num_loaders=4
+    )
+    assert run_steps == ["rate_309839", "rate_862330", "rate_516898"]
+    assert [(rate, passed, throughput) for rate, passed, throughput in search.steps][1] == (862330, False, 0)
+
+
 def test_test_class_stops_when_the_loaders_run_out_of_cpu(monkeypatch):
     """Loaders out of CPU stop the search with an error event."""
     events = []
@@ -429,7 +477,7 @@ def test_test_class_stops_when_the_loaders_run_out_of_cpu(monkeypatch):
         lambda **kwargs: SimpleNamespace(publish=lambda: events.append(kwargs)),
     )
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         rate = int(throttle_step_dict["rate"])
         return {step_name: _step_summary(rate, p99=1.0, throughput=rate)}
 
@@ -457,7 +505,7 @@ def _busiest_shard_step(step_name, throttle_step_dict):
 def test_test_class_fails_a_step_over_the_busiest_shard_limit():
     """A step over max_busiest_shard_util_pct fails, and every step keeps its busiest-shard value."""
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         return _busiest_shard_step(step_name, throttle_step_dict)
 
     test_class, instance, workload = _test_instance(run_gradual_step)
@@ -485,7 +533,7 @@ def test_test_class_fails_a_step_over_the_busiest_shard_limit():
 def test_test_class_measures_the_busiest_shard_without_deciding_by_it_when_no_limit_is_set():
     """Without a limit, the busiest shard is measured and kept but doesn't fail a step."""
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         return _busiest_shard_step(step_name, throttle_step_dict)
 
     test_class, instance, workload = _test_instance(run_gradual_step)
@@ -503,7 +551,7 @@ def test_test_class_measures_the_busiest_shard_without_deciding_by_it_when_no_li
 def test_test_class_keeps_the_p99_result_when_the_busiest_shard_is_not_measured():
     """A step without a busiest-shard measurement is decided by its P99 alone."""
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         return _busiest_shard_step(step_name, throttle_step_dict)
 
     test_class, instance, workload = _test_instance(run_gradual_step)
@@ -666,7 +714,7 @@ def test_test_class_reports_wrong_bounds_as_an_error(monkeypatch, limit, stop_ki
         lambda **kwargs: SimpleNamespace(publish=lambda: events.append(kwargs)),
     )
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         rate = int(throttle_step_dict["rate"])
         return {step_name: _step_summary(rate, p99=rate / limit * 10, throughput=rate)}
 
@@ -851,7 +899,7 @@ def _flaky_step(fail_steps):
     """P99 crosses 10 ms at 500k op/s; the steps named in `fail_steps` go over the limit at any rate."""
     run_steps = []
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         run_steps.append(step_name)
         rate = int(throttle_step_dict["rate"])
         return {step_name: _step_summary(rate, p99=50.0 if step_name in fail_steps else rate / 50000, throughput=rate)}
@@ -942,7 +990,7 @@ def test_test_class_does_not_repeat_after_a_search_error(monkeypatch):
     )
     run_steps = []
 
-    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders):
+    def run_gradual_step(workload, throttle_step_dict, num_threads, step_name, stress_num, num_loaders, **_):
         run_steps.append(step_name)
         rate = int(throttle_step_dict["rate"])
         return {step_name: _step_summary(rate, p99=1.0, throughput=rate)}

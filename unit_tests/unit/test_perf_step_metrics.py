@@ -568,7 +568,7 @@ def test_run_step_records_the_load_time_without_the_decorator_work(monkeypatch):
     test = SimpleNamespace(
         log=MagicMock(),
         run_stress_thread=MagicMock(return_value=SimpleNamespace(hdr_tags=["WRITE-rt"])),
-        get_stress_results=MagicMock(return_value=[{"op rate": "1000"}]),
+        stress_results_and_failures=MagicMock(return_value=([{"op rate": "1000"}], 0)),
     )
 
     steps_test.PerformanceRegressionPredefinedStepsTest.run_step(
@@ -585,7 +585,7 @@ def test_run_step_records_the_load_end_of_a_failed_load(monkeypatch):
     test = SimpleNamespace(
         log=MagicMock(),
         run_stress_thread=MagicMock(return_value=SimpleNamespace(hdr_tags=["WRITE-rt"])),
-        get_stress_results=MagicMock(side_effect=RuntimeError("stress failed")),
+        stress_results_and_failures=MagicMock(side_effect=RuntimeError("stress failed")),
     )
 
     with pytest.raises(RuntimeError, match="stress failed"):
