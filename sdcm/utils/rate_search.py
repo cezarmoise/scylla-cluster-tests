@@ -78,7 +78,7 @@ class RateSearchConfig:
 
         The workload's entry overrides the 'default' entry key by key. Returns None, meaning the workload keeps
         its fixed steps, when the parameter is not set or has neither entry. The baseline comes from
-        `perf_best_throughput_baselines`, for the instance family of `instance_type`.
+        `perf_best_throughput_baselines`, for `instance_type`, or else for its instance family.
         """
         if not search_params or (workload_type not in search_params and "default" not in search_params):
             return None
