@@ -1,7 +1,8 @@
 test_metadata:
   description: >-
-    Sanity test for a 3-node Scylla Cloud cluster: a 30-minute cassandra-stress write with
-    non-disruptive nemeses. Runs every other week and for each new Scylla release candidate.
+    Sanity test for a 3-node Scylla Cloud cluster with 2 Vector Store nodes: a 30-minute
+    cassandra-stress write with non-disruptive nemeses. Runs every other week and for each new
+    Scylla release candidate.
   test_type: longevity
   tier: sanity
   duration_class: short
@@ -19,6 +20,7 @@ stress_cmd:
 
 n_db_nodes: 3
 n_loaders: 1
+n_vector_store_nodes: 2
 
 sizing_db:
   vcpu: 2
