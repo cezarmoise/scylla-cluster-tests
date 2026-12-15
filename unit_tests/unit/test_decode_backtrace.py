@@ -13,7 +13,6 @@
 
 import queue
 import time
-from multiprocessing import Queue
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -47,9 +46,10 @@ def _service_response(success=True, stdout=DECODED_BY_SERVICE, stderr=""):
 def test_config_fixture():
     """Fixture to create TestConfig with decoding queue."""
     config = TestConfig()
-    config.set_decoding_queue()
     config.BACKTRACE_DECODING = True
-    config.DECODING_QUEUE = Queue()
+    # the log reader runs in this process, and a multiprocessing queue can still buffer
+    # its puts when the decoder stops, so the decoder could miss them
+    config.DECODING_QUEUE = queue.Queue()
     return config
 
 
