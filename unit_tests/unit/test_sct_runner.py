@@ -515,3 +515,30 @@ def test_fips_runner_upgrades_from_fips_updates_before_installing_packages():
     assert lines[1].startswith("apt-get -qq") and lines[1].endswith(" update")
     assert lines[2].startswith("apt-get -qq -y") and lines[2].endswith(" full-upgrade")
     assert all(line.startswith("apt-get -qq install") for line in lines[3:])
+
+
+def test_azure_runner_gives_up_on_stuck_vm_within_stage_timeout():
+    """A stuck Azure runner VM fails SCT, not the Jenkins stage timeout, so Argus gets the error (SCT-1287).
+
+    One stuck-VM window with no recreate fits in the 10 min 'Create SCT Runner' stage.
+    """
+    ssh_key = SSHKey(name="scylla_test_id_ed25519", public_key=b"ssh-ed25519 AAAATEST", private_key=b"dummy\n")
+    with (
+        patch("sdcm.sct_runner.AzureService"),
+        patch("sdcm.sct_runner.AzureRegion"),
+        patch("sdcm.sct_runner.provisioner_factory") as mock_factory,
+        patch.object(AzureSctRunner, "key_pair", ssh_key),
+        patch.object(AzureSctRunner, "_network_interfaces", return_value=[]),
+    ):
+        AzureSctRunner(region_name="eastus", availability_zone="", params=None)._create_instance(
+            instance_type="Standard_E2s_v3",
+            base_image={"id": "/subscriptions/x/sct-runner"},
+            tags={"TestId": "test-id"},
+            instance_name="sct-runner-test",
+            test_duration=60,
+        )
+
+    config = mock_factory.create_provisioner.call_args.kwargs
+    assert config["azure_provision_stuck_vm_recreate_attempts"] == 0
+    # 10 min stage: about 1 min of network setup before the VM wait, up to 4 min of SSH connect after it
+    assert config["azure_provision_stuck_vm_timeout"] <= 10 * 60 - 60 - 240

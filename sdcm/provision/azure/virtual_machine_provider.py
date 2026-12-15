@@ -175,6 +175,7 @@ class VirtualMachineProvider:
                 poller = self._azure_service.compute.virtual_machines.begin_create_or_update(
                     resource_group_name=self._resource_group_name, vm_name=definition.name, parameters=params
                 )
+                LOGGER.info("Azure accepted the request to create VM %s", definition.name)
                 pollers.append((definition, poller))
             except AzureError as err:
                 LOGGER.error("Error when sending create vm request for VM %s: %s", definition.name, str(err))
@@ -220,6 +221,12 @@ class VirtualMachineProvider:
         wait_deadline = time.monotonic() + self._stuck_vm_timeout
         if deadline is not None:
             wait_deadline = min(wait_deadline, deadline)
+        if names:
+            LOGGER.info(
+                "Waiting up to %ds for VMs %s to finish provisioning",
+                max(0, wait_deadline - time.monotonic()),
+                ", ".join(names),
+            )
 
         pending = list(names)
         provisioned = []
@@ -262,11 +269,9 @@ class VirtualMachineProvider:
             )
             SpotTerminationEvent(node=name, message=message).publish_or_dump(default_logger=LOGGER)
             raise OperationPreemptedError(f"spot VM {name} evicted during provisioning: {message}") from exc
-        if vm.instance_view and vm.instance_view.statuses:
-            status_summary = ", ".join(
-                f"{status.code}: {status.display_status}" for status in vm.instance_view.statuses
-            )
-            LOGGER.debug("VM %s instance state: %s", name, status_summary)
+        statuses = (vm.instance_view.statuses if vm.instance_view else None) or []
+        status_summary = ", ".join(f"{status.code}: {status.display_status}" for status in statuses)
+        LOGGER.info("VM %s provisioning state: %s, instance state: %s", name, vm.provisioning_state, status_summary)
         if vm.provisioning_state == "Succeeded":
             if is_minicloud_active():
                 return self._minicloud_power_state_gate(vm, name)

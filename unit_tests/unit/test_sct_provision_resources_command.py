@@ -13,13 +13,15 @@
 
 """Unit test to verify provision_resources sends error events to Argus."""
 
+import sys
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
 from ssh2.exceptions import AuthenticationError
 
-from sct import provision_resources
+from sct import _verify_runner_ssh, create_runner_instance, provision_resources
 from sdcm.remote.base import RetryableNetworkException
 from sdcm.remote.libssh2_client.exceptions import ConnectTimeout, FailedToRunCommand
 from sdcm.sct_config.sections.agent import AgentConfig
@@ -240,8 +242,6 @@ def test_create_runner_instance_reports_creation_failure_to_argus(
         mock_argus_client = MagicMock()
         mock_test_config.return_value.argus_client.return_value = mock_argus_client
 
-        from sct import create_runner_instance  # noqa: PLC0415
-
         result = CliRunner().invoke(
             create_runner_instance,
             ["--cloud-provider", "aws", "--region", "us-east-1", "--test-id", "runner-test-id", "--duration", "60"],
@@ -283,8 +283,6 @@ def test_create_runner_instance_reports_ssh_failure_to_argus(monkeypatch, tmp_pa
         mock_argus_client = MagicMock()
         mock_test_config.return_value.argus_client.return_value = mock_argus_client
 
-        from sct import create_runner_instance  # noqa: PLC0415
-
         result = CliRunner().invoke(
             create_runner_instance,
             ["--cloud-provider", "oci", "--region", "us-ashburn-1", "--test-id", "runner-test-id", "--duration", "60"],
@@ -301,12 +299,51 @@ def test_create_runner_instance_reports_ssh_failure_to_argus(monkeypatch, tmp_pa
     mock_argus_client.set_sct_run_status.assert_called_once()
 
 
+def test_create_runner_instance_dumps_stacks_while_it_runs(monkeypatch, tmp_path):
+    """The case from SCT-1287: a stuck runner creation leaves the stacks of all threads in the console.
+
+    The dumps stop when the command ends, also when it fails.
+    """
+    monkeypatch.setenv("SCT_CLUSTER_BACKEND", "aws")
+    monkeypatch.chdir(tmp_path)
+    stderr_path = tmp_path / "stderr"
+
+    def stuck_create_instance(**_):
+        # Stay stuck until the first dump arrives, with a limit so that a missing dump fails the test
+        deadline = time.monotonic() + 10
+        while not stderr_path.stat().st_size and time.monotonic() < deadline:
+            time.sleep(0.05)
+        raise Exception("InsufficientInstanceCapacity")
+
+    with (
+        stderr_path.open("w") as stderr,
+        patch.object(sys, "__stderr__", stderr),
+        patch("sct.SCT_RUNNER_STACK_DUMP_INTERVAL", 0.1),
+        patch("sct.SCTConfiguration"),
+        patch("sct.get_sct_runner") as mock_get_sct_runner,
+        patch("sct.get_test_config"),
+        patch("sct.add_file_logger"),
+        patch("sdcm.utils.sct_cmd_helpers.get_all_regions", return_value=["us-east-1"]),
+    ):
+        mock_get_sct_runner.return_value.create_instance.side_effect = stuck_create_instance
+
+        result = CliRunner().invoke(
+            create_runner_instance,
+            ["--cloud-provider", "aws", "--region", "us-east-1", "--test-id", "runner-test-id", "--duration", "60"],
+        )
+        size_at_exit = stderr_path.stat().st_size
+        time.sleep(0.3)
+
+    assert result.exit_code == 1
+    dumps = stderr_path.read_text()
+    assert "in stuck_create_instance" in dumps
+    assert stderr_path.stat().st_size == size_at_exit
+
+
 def test_verify_runner_ssh_does_not_retry_unreachable_runner():
     """An unreachable runner already used the whole connect timeout, so it fails at once."""
     remoter = MagicMock()
     remoter.run.side_effect = _remoter_error(ConnectTimeout("Failed to connect in 240 seconds"))
-
-    from sct import _verify_runner_ssh  # noqa: PLC0415
 
     with patch("sct.time.sleep") as mock_sleep, pytest.raises(RuntimeError, match="ConnectTimeout"):
         _verify_runner_ssh(remoter=remoter, host="10.0.0.1")
@@ -319,8 +356,6 @@ def test_verify_runner_ssh_retries_failed_login():
     """A login that fails once, right after the runner comes up, passes on the next attempt."""
     remoter = MagicMock()
     remoter.run.side_effect = [_remoter_error(AuthenticationError()), MagicMock()]
-
-    from sct import _verify_runner_ssh  # noqa: PLC0415
 
     with patch("sct.time.sleep") as mock_sleep:
         _verify_runner_ssh(remoter=remoter, host="10.0.0.1")

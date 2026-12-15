@@ -18,6 +18,7 @@ from sdcm.utils.mp_start import ensure_start_method
 
 ensure_start_method()
 
+lazy import faulthandler
 lazy import importlib
 lazy import json
 lazy import logging
@@ -3245,6 +3246,8 @@ def create_runner_image(cloud_provider, region, availability_zone):
 
 
 SCT_RUNNER_SSH_ATTEMPTS = 3
+# The 'Create SCT Runner' stage lasts 10 min, or 5 min in some pipelines
+SCT_RUNNER_STACK_DUMP_INTERVAL = 180
 
 
 def _verify_runner_ssh(remoter, host: str) -> None:
@@ -3311,6 +3314,10 @@ def create_runner_instance(
     sct_runner_ip_path = Path("sct_runner_ip")
     sct_runner_ip_path.unlink(missing_ok=True)
 
+    # Jenkins kills a stuck runner creation from outside, and its SIGTERM does not reach this process.
+    # The faulthandler watchdog thread dumps the stacks even when the main thread is blocked in a call.
+    faulthandler.dump_traceback_later(SCT_RUNNER_STACK_DUMP_INTERVAL, repeat=True, file=sys.__stderr__)
+
     os.environ.setdefault("SCT_CLUSTER_BACKEND", cloud_provider)
     sct_config = None
     try:
@@ -3350,6 +3357,8 @@ def create_runner_instance(
             exc, params=sct_config, test_config=None, backend=cloud_provider, what="SCT runner", test_id=test_id
         )
         sys.exit(1)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 @cli.command("set-runner-tags")
