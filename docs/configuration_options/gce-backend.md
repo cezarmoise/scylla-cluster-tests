@@ -66,7 +66,7 @@ gce image to use for monitor nodes
 **type:** str (appendable)
 
 **backend overrides:**
-- `https://www.googleapis.com/compute/v1/projects/scylla-images/global/images/scylladb-monitor-4-17-0-amd64-2026-11-12t01-23-08z`: gce, gce-siren, k8s-gke
+- `https://www.googleapis.com/compute/v1/projects/scylla-images/global/images/scylladb-monitor-4-17-3-amd64-2026-12-10t02-24-50z`: gce, gce-siren, k8s-gke
 
 
 <a id="gce_image_username"></a>

@@ -89,7 +89,7 @@ AMS AMI id to use for monitor node
 **type:** str (appendable)
 
 **backend overrides:**
-- `scylladb-monitor-4-17-0-amd64-2026-11-12t01-23-08z`: aws, aws-siren, k8s-local-kind-aws, k8s-eks
+- `scylladb-monitor-4-17-3-amd64-2026-12-10t02-24-50z`: aws, aws-siren, k8s-local-kind-aws, k8s-eks
 
 
 <a id="ami_id_vector_store"></a>
