@@ -51,7 +51,8 @@ perf_best_throughput_search:
 # result yet (without a baseline, the first write run probed 970K op/s and latte exited on write timeouts): its
 # baseline is 90% of the predefined-steps unthrottled write, 570,518 op/s (Argus 6024dfa2), until a search finds one.
 # z3-highmem-16-highlssd: one run per sub-test of 3 x z3-highmem-16-highlssd (42 shards) on 2026.4.0: read 934,766
-# (Argus ff080866), mixed 616,800 (5cf0a2af). Read may be bound by latte: no rate above it got more than ~936K.
+# (Argus ff080866), mixed 616,800 (5cf0a2af), read_disk_only 381,755 (04bb54c4). Read may be bound by latte: no
+# rate above it got more than ~936K.
 perf_best_throughput_baselines:
   i8g.4xlarge:
     read: 29430
@@ -81,6 +82,7 @@ perf_best_throughput_baselines:
   z3-highmem-16-highlssd:
     read: 20030
     mixed: 13217
+    read_disk_only: 8180
 
 # Write and mixed get 30 minutes, so that compactions and tablet splits run within a step. Read and
 # read_disk_only don't write, and get 10. On i8g read, every step of four runs either held steady to its end or
