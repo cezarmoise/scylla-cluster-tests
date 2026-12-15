@@ -47,9 +47,9 @@ perf_best_throughput_search:
 # b211618d), mixed 290,624 (854e7a3a), write 228,809 (c968160d), read_disk_only 214,626 (40528a1d) (SCT-1539).
 # Mixed, write and read_disk_only are bound by the two local SSDs, half of c4a's.
 # z4d-highmem-16-standardlssd: one run per sub-test of 3 x z4d-highmem-16-standardlssd (45 shards) on 2026.4.0: read
-# 1,293,631 (Argus 58c2fd45), mixed 881,332 (d0ea30fe), read_disk_only 464,852 (a7b0ecda). Write has no search
-# result yet (without a baseline, the first write run probed 970K op/s and latte exited on write timeouts): its
-# baseline is 90% of the predefined-steps unthrottled write, 570,518 op/s (Argus 6024dfa2), until a search finds one.
+# 1,293,631 (Argus 58c2fd45), mixed 881,332 (d0ea30fe), read_disk_only 464,852 (a7b0ecda), write 561,586 (fca9cf47).
+# The write search started from 90% of the predefined-steps unthrottled write (570,518 op/s, Argus 6024dfa2): without
+# a baseline, the first write run probed 970K op/s and latte exited on write timeouts.
 # z3-highmem-16-highlssd: one run per sub-test of 3 x z3-highmem-16-highlssd (42 shards) on 2026.4.0: read 934,766
 # (Argus ff080866), mixed 616,800 (5cf0a2af), read_disk_only 381,755 (04bb54c4). Read may be bound by latte: no
 # rate above it got more than ~936K.
@@ -77,7 +77,7 @@ perf_best_throughput_baselines:
   z4d-highmem-16-standardlssd:
     read: 25872
     mixed: 17626
-    write: 11410
+    write: 11232
     read_disk_only: 9297
   z3-highmem-16-highlssd:
     read: 20030
