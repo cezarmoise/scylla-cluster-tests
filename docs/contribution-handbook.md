@@ -668,9 +668,6 @@ Several workflows use elevated permissions or secrets. Key security patterns:
   - [`build-docker-image`](../.github/workflows/build-docker-image.yaml) checks out and
     builds the PR head, so it gates on `dev` team affiliation — this is the combination
     that most needs a membership gate
-  - [`test-hydra-macos`](../.github/workflows/test-hydra-macos.yaml) holds AWS secrets
-    but checks out the base branch (the `pull_request_target` default) and only runs
-    behind a label, which requires write access to apply
   - [`call_jira_sync`](../.github/workflows/call_jira_sync.yml) never executes fork
     code, but it does pass PR-supplied text (the Jira key in the PR body) into
     authenticated Jira mutations — the exposure here is untrusted *input* reaching a
