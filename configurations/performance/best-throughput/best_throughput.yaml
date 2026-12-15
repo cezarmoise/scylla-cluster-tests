@@ -23,12 +23,14 @@ perf_best_throughput_search:
     repeat_runs: 2
     max_repeat_steps: 6
 
-# Per-shard best throughput by DB instance type and sub-test, from the first runs on each type. Keyed by the exact
-# type, not the family, so other sizes of a family (i8g.2xlarge) don't start at a 4xlarge result. With a
-# baseline the search starts at it, within +-25%, and takes about 4 steps instead of 7. Results that don't scale
-# with the shards move the bounds out and show in the Argus history.
-# i8g.4xlarge read: four runs of 3 x i8g.4xlarge on 2026.3.4 found 1.378M-1.566M op/s (30.6K-34.8K per shard); 32700 is
-# their middle, so +-25% covers them all (SCT-580).
+# Per-shard baselines by DB instance type and sub-test, from the first runs on each type: 90% of the best throughput
+# found, divided by the DB shards. Keyed by the exact type, not the family, so other sizes of a family
+# (i8g.2xlarge) don't start at a 4xlarge result. With a baseline the search starts at it, within +-25%, and takes
+# about 4 steps instead of 7. Starting 10% below the found best leaves room for a slower cluster, and the found best
+# (+11%) stays inside the range. Results that don't scale with the shards move the bounds out and show in the Argus
+# history.
+# i8g.4xlarge read: four runs of 3 x i8g.4xlarge on 2026.3.4 found 1.378M-1.566M op/s (30.6K-34.8K per shard), middle
+# 32,700 per shard (SCT-580).
 # i8g.4xlarge mixed: one run of 3 x i8g.4xlarge on 2026.3.4 found 939,344 op/s (20,874 per shard), between a pass at
 # 939,582 and a fail at 970,122 op/s (SCT-580).
 # i8g.4xlarge write: one run of 3 x i8g.4xlarge on 2026.3.4 (Argus 9dda0653) found 641,208 op/s (14,249 per shard),
@@ -41,22 +43,42 @@ perf_best_throughput_search:
 # mixed 616,000, write 337,554, read_disk_only 337,564, each confirmed 3 of 3 (SCT-1539). Write depends on the VMs'
 # local SSDs: another write run found 208,912 with slow SSDs on two nodes, which is below the -25% bound, so
 # such a run moves the lower bound out.
+# c4-highmem-16-lssd: one run per sub-test of 3 x c4-highmem-16-lssd (42 shards) on 2026.4.0: read 1,169,413 (Argus
+# b211618d), mixed 290,624 (854e7a3a), write 228,809 (c968160d), read_disk_only 214,626 (40528a1d) (SCT-1539).
+# Mixed, write and read_disk_only are bound by the two local SSDs, half of c4a's.
+# z4d-highmem-16-standardlssd: one run per sub-test of 3 x z4d-highmem-16-standardlssd (45 shards) on 2026.4.0: read
+# 1,293,631 (Argus 58c2fd45), mixed 881,332 (d0ea30fe), read_disk_only 464,852 (a7b0ecda). No write baseline yet:
+# with none, the first write run jumped to 970K op/s and the stress tool exited on write timeouts.
+# z3-highmem-16-highlssd: one run per sub-test of 3 x z3-highmem-16-highlssd (42 shards) on 2026.4.0: read 934,766
+# (Argus ff080866), mixed 616,800 (5cf0a2af). Read may be bound by latte: no rate above it got more than ~936K.
 perf_best_throughput_baselines:
   i8g.4xlarge:
-    read: 32700
-    mixed: 20874
-    write: 14249
-    read_disk_only: 11102
+    read: 29430
+    mixed: 18787
+    write: 12824
+    read_disk_only: 9992
   i9g.4xlarge:
-    read: 37134
-    mixed: 17793
-    write: 12922
-    read_disk_only: 14686
+    read: 33421
+    mixed: 16014
+    write: 11630
+    read_disk_only: 13217
   c4a-highmem-16-lssd:
-    read: 26951
-    mixed: 13688
-    write: 7501
-    read_disk_only: 7501
+    read: 24256
+    mixed: 12319
+    write: 6751
+    read_disk_only: 6751
+  c4-highmem-16-lssd:
+    read: 25059
+    mixed: 6228
+    write: 4903
+    read_disk_only: 4599
+  z4d-highmem-16-standardlssd:
+    read: 25872
+    mixed: 17626
+    read_disk_only: 9297
+  z3-highmem-16-highlssd:
+    read: 20030
+    mixed: 13217
 
 # Write and mixed get 30 minutes, so that compactions and tablet splits run within a step. Read and
 # read_disk_only don't write, and get 10. On i8g read, every step of four runs either held steady to its end or
