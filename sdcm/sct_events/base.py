@@ -246,19 +246,7 @@ class SctEvent:
 
         # Add nemesis info if event happened during nemesis
         if self.base != "DisruptionEvent":
-            running_disruption_events = ContinuousEventsRegistry().find_running_disruption_events()
-            if not running_disruption_events:
-                return
-
-            # Issue https://github.com/scylladb/scylla-cluster-tests/issues/5974.
-            # Prevent printing previously running nemeses
-            if len(running_disruption_events) == 1:
-                self.subcontext = []
-
-            for nemesis in running_disruption_events:
-                # To prevent multiplying of subcontext for LogEvent
-                if nemesis not in self.subcontext:
-                    self.subcontext.append(nemesis)
+            self.subcontext = ContinuousEventsRegistry().find_running_disruption_events()
 
     def publish(self, warn_not_ready: bool = True) -> None:
         from sdcm.sct_events.events_device import get_events_main_device  # noqa: PLC0415

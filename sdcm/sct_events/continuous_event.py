@@ -12,10 +12,15 @@
 # Copyright (c) 2021 ScyllaDB
 from __future__ import annotations
 
+import json
 import logging
+import mmap
+import os
+import struct
 import threading
 import time
 import traceback
+import zlib
 from typing import Any, Iterable, List, Optional
 
 from dateutil.relativedelta import relativedelta
@@ -33,6 +38,13 @@ class ContinuousEventRegistryException(Exception):
 
 class ContinuousEventsRegistry(metaclass=Singleton):
     lock = threading.RLock()
+
+    # Running disruptions as JSON, in memory shared with forked processes (e.g. DbLogReader): their copy of the
+    # registry is frozen at fork. Guarded by length + checksum and not by a lock, which a killed process could keep.
+    # Only the process that made it writes here, where the disruptions run: a forked one would write its frozen copy.
+    shared_disruptions = mmap.mmap(-1, 64 * 1024)
+    shared_disruptions_writer_pid = os.getpid()
+    shared_disruptions_header = struct.Struct("II")
 
     def __init__(self):
         self.hashed_continuous_events: dict[int, list[ContinuousEvent]] = {}
@@ -63,29 +75,63 @@ class ContinuousEventsRegistry(metaclass=Singleton):
                     event,
                 )
             hash_bucket.append(event)
+            if event.base == "DisruptionEvent":
+                self.share_running_disruptions()
 
     def del_event(self, event: ContinuousEvent):
         with self.lock:
             hash_bucket = self.hashed_continuous_events.get(event.continuous_hash, [])
             if event in hash_bucket:
                 hash_bucket.remove(event)
+                if event.base == "DisruptionEvent":
+                    self.share_running_disruptions()
 
     def cleanup_registry(self):
         with self.lock:
             self.hashed_continuous_events.clear()
+            self.share_running_disruptions()
 
     def find_continuous_events_by_hash(self, continuous_hash: int) -> list[ContinuousEvent]:
         with self.lock:
             return self.hashed_continuous_events.get(continuous_hash, []).copy()
 
-    def find_running_disruption_events(self):
-        with self.lock:
-            running_nemesis_events = [
-                hash_bucket[0]
-                for hash_bucket in self.hashed_continuous_events.values()
-                if hash_bucket and hash_bucket[0].base == "DisruptionEvent"
+    def share_running_disruptions(self) -> None:
+        """Write the running disruptions to the shared memory, from the main process only. Call it with the lock held."""
+        if os.getpid() != self.shared_disruptions_writer_pid:
+            return
+        payload = json.dumps(
+            [
+                event.attribute_with_value_for_json(attributes_list=event.subcontext_fields)
+                for event in self.continuous_events
+                if event.base == "DisruptionEvent"
             ]
-        return running_nemesis_events
+        ).encode()
+        if self.shared_disruptions_header.size + len(payload) > len(self.shared_disruptions):
+            LOGGER.error("Running disruptions do not fit in shared memory, events won't be labelled with them")
+            payload = b"[]"
+        data = self.shared_disruptions_header.pack(len(payload), zlib.crc32(payload)) + payload
+        self.shared_disruptions[: len(data)] = data
+
+    def find_running_disruption_events(self) -> list[dict]:
+        """Return the subcontext fields of the disruptions running now, also when called from a forked process."""
+        header_size = self.shared_disruptions_header.size
+        for _ in range(10):
+            data = self.shared_disruptions[:]
+            length, checksum = self.shared_disruptions_header.unpack_from(data)
+            payload = data[header_size : header_size + length]
+            if zlib.crc32(payload) == checksum:
+                return json.loads(payload or b"[]")
+            time.sleep(0.001)  # another process is in the middle of a write
+        LOGGER.warning("Can't read the running disruptions, the event won't be labelled with them")
+        return []
+
+
+def reset_registry_lock() -> None:
+    """Give a forked child its own lock: one held by a thread of the parent at fork would never be released."""
+    ContinuousEventsRegistry.lock = threading.RLock()
+
+
+os.register_at_fork(after_in_child=reset_registry_lock)
 
 
 class ContinuousEvent(SctEvent, abstract=True):

@@ -1,3 +1,4 @@
+import multiprocessing
 import uuid
 
 import pytest
@@ -16,6 +17,12 @@ from sdcm.sct_events.nemesis import DisruptionEvent
 from sdcm.sct_events.nodetool import NodetoolEvent
 from sdcm.sct_events.system import InfoEvent
 
+DATABASE_ERROR_LINE = (
+    "2026-12-12T10:00:23.692 long-custom-s1-wrkld1-master-db-node-8bb93176-7  !ERR | scylla[9533]  [shard 0:strm] "
+    "raft_topology - Decommission failed. See earlier errors (aborted on user request). "
+    "Request ID: d5a49710-f612-11f1-9b9d-5fb9f457f7be"
+)
+
 
 @pytest.fixture
 def continuous_registry() -> ContinuousEventsRegistry:
@@ -27,6 +34,11 @@ def continuous_registry() -> ContinuousEventsRegistry:
 def info_event() -> InfoEvent:
     """A non-continuous InfoEvent, for checking the registry accepts only continuous events."""
     return InfoEvent(message="This is a mock InfoEvent")
+
+
+def begin_nemesis(name: str) -> DisruptionEvent:
+    """Begin a DisruptionEvent without publishing it."""
+    return DisruptionEvent(node="n1", nemesis_name=name, publish_event=False).begin_event()
 
 
 def test_add_event(continuous_registry: ContinuousEventsRegistry):
@@ -127,6 +139,69 @@ def test_add_nemesis_sub_context_to_db_log_event():
 
     # Validate that the event subcontext is serialized
     assert event.to_json()
+
+
+def test_unreadable_running_disruptions_leave_event_without_label(continuous_registry: ContinuousEventsRegistry):
+    """An event is still built, without a label, when the shared list of running nemeses is corrupt."""
+    begin_nemesis("test1")
+    continuous_registry.shared_disruptions[0] ^= 0xFF
+
+    event = DatabaseLogEvent.DATABASE_ERROR().clone().add_info(node="n1", line=DATABASE_ERROR_LINE, line_number=1)
+    event.dont_publish()
+
+    assert event.subcontext == []
+
+
+def test_running_disruptions_are_read_again_after_a_torn_read(
+    continuous_registry: ContinuousEventsRegistry, monkeypatch
+):
+    """A read in the middle of a write of another process is retried, so the event still gets its label."""
+
+    def finish_write(_):
+        continuous_registry.shared_disruptions[0] ^= 0xFF
+
+    begin_nemesis("test1")
+    continuous_registry.shared_disruptions[0] ^= 0xFF
+    monkeypatch.setattr("sdcm.sct_events.continuous_event.time.sleep", finish_write)
+
+    assert [nemesis["nemesis_name"] for nemesis in continuous_registry.find_running_disruption_events()] == ["test1"]
+
+
+def test_nemesis_too_big_to_share_begins_without_label(continuous_registry: ContinuousEventsRegistry):
+    """A nemesis that doesn't fit in the shared memory begins normally, and labels work again once it ends."""
+    unshareable = begin_nemesis("x" * len(ContinuousEventsRegistry.shared_disruptions))
+    assert continuous_registry.find_running_disruption_events() == []
+
+    begin_nemesis("test1")
+    unshareable.end_event()
+
+    assert [nemesis["nemesis_name"] for nemesis in continuous_registry.find_running_disruption_events()] == ["test1"]
+
+
+def test_forked_process_leaves_running_disruptions_shared_by_main_process(
+    continuous_registry: ContinuousEventsRegistry,
+):
+    """A forked process that begins a nemesis doesn't overwrite the running disruptions with its frozen copy."""
+    begin_nemesis("main")
+    child = multiprocessing.get_context("fork").Process(target=begin_nemesis, args=("child",))
+    child.start()
+    child.join(timeout=30)
+
+    running = [nemesis["nemesis_name"] for nemesis in continuous_registry.find_running_disruption_events()]
+    assert (child.exitcode, running) == (0, ["main"])
+
+
+def test_log_event_updated_again_drops_ended_nemesis():
+    """Calling add_info() again on the same event replaces its label, so an ended nemesis does not stay on it."""
+    event = DatabaseLogEvent.DATABASE_ERROR()
+    nemesis = begin_nemesis("test1")
+    event.add_info(node="n1", line=DATABASE_ERROR_LINE, line_number=1)
+    nemesis.end_event()
+
+    event.add_info(node="n1", line=DATABASE_ERROR_LINE, line_number=2)
+    event.dont_publish()
+
+    assert event.subcontext == []
 
 
 def test_adding_a_non_continuous_event_raises_error(continuous_registry: ContinuousEventsRegistry, info_event):
