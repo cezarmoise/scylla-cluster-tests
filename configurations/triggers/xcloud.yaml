@@ -18,7 +18,7 @@ defaults:
 
 cron_triggers:
   # 1st and 3rd Saturday of the month, 12:00 UTC: Jenkins ANDs the day-of-month and
-  # day-of-week fields (see tier1.yaml). The weekly xcloud provisioning run starts at 06:00.
+  # day-of-week fields (see tier1.yaml).
   - schedule: "00 12 1-7,15-21 * 6"
     params:
       scylla_version: "release:latest"

@@ -3,9 +3,9 @@ test_metadata:
     Short longevity test against a Scylla Cloud (xcloud) cluster: a 5GB dataset driven by
     cassandra-stress write and read streams plus a scylla-bench reader on a 3-node cluster, with
     SisyphusMonkey restricted to the non-disruptive xcloud-safe set. The provisioning and disruption
-    smoke test for the cross-cloud backend, run weekly.
+    smoke test for the cross-cloud backend, run on demand.
   test_type: longevity
-  tier: sanity
+  tier: ondemand
   duration_class: short
   supported_backends:
     - xcloud

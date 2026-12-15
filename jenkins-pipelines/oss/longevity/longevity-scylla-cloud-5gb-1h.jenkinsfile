@@ -8,6 +8,8 @@ longevityPipeline(
     xcloud_provider: 'aws',
     xcloud_env: 'staging',
     region: 'us-east-1',
+    scylla_version: 'release:latest',
+    provision_type: 'on_demand',
     test_name: 'longevity_test.LongevityTest.test_custom_time',
     test_config: 'test-cases/longevity/longevity-scylla-cloud-5gb-1h.yaml'
 )

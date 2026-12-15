@@ -13,3 +13,5 @@ jobs:
     reason: "Weekly sct-agent longevity is costly and should not run on a schedule; run on-demand via longevity/longevity-10gb-3h-agent-test"
   - name: "platform-migration-weekly-trigger"
     reason: "Weekly platform migration passes steadily and should not run on a schedule; run on-demand via platform-migration/platform-migration-50perc-batched-test"
+  - name: "xcloud-weekly-provisioning-trigger"
+    reason: "Weekly Scylla Cloud 1h longevity mostly repeats longevity-scylla-cloud-sanity-30m-test, which configurations/triggers/xcloud.yaml schedules. Run it on demand with longevity/longevity-scylla-cloud-5gb-1h-test"
