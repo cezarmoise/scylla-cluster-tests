@@ -20,7 +20,7 @@ from typing import Optional, Union
 from unittest.mock import patch
 
 import pytest
-from invoke.exceptions import UnexpectedExit
+from invoke.exceptions import CommandTimedOut, UnexpectedExit
 
 from sdcm.cluster_k8s import KubernetesCluster
 
@@ -796,6 +796,25 @@ def test_receive_files_retries_when_sshd_refuses_the_connection(remoter_type, tm
 
     assert local_runner.return_value.run.call_count == 4
     sleep.assert_called_once()
+
+
+@pytest.mark.parametrize("copy_method", ["receive_files", "send_files"])
+@pytest.mark.parametrize("remoter_type", [RemoteCmdRunner, RemoteLibSSH2CmdRunner])
+def test_copy_reports_success_when_scp_fallback_copies(remoter_type, copy_method, tmp_path, request):
+    """A timed out rsync falls back to scp, and a successful scp makes the copy succeed."""
+    timed_out = CommandTimedOut(Result(command="rsync", exited=-9), timeout=300)
+    copied = Result(command="scp", exited=0)
+    runner = remoter_type(hostname="10.0.0.1", user="scylla-test", key_file="/dev/null")
+    request.addfinalizer(runner.stop)
+
+    with (
+        patch("sdcm.remote.remote_base.LocalCmdRunner") as local_runner,
+        patch.object(remoter_type, "use_rsync", return_value=True),
+    ):
+        local_runner.return_value.run.side_effect = [timed_out, copied]
+        assert getattr(runner, copy_method)(src="/tmp/system.log", dst=str(tmp_path)) is True
+
+    assert local_runner.return_value.run.call_count == 2
 
 
 class _RefusingConnection:

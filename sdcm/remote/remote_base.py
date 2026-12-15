@@ -337,8 +337,7 @@ class RemoteCmdRunnerBase(CommandRunner, RetryMixin):
                     res = self.sudo(f"rm -rf {files_to_delete}", ignore_status=True)
                     assert res.ok, "Failed to remove temporary directory {temp_remote}"
                 self.log.debug("<%s>: Command %s with status %s", self.hostname, result.command, result.exited)
-                if result.exited:
-                    files_received = False
+                files_received = not result.exited
                 # Avoid "already printed" message without real error
                 if result.stderr:
                     self.log.debug("<%s>: Stderr: %s", self.hostname, result.stderr)
@@ -475,8 +474,7 @@ class RemoteCmdRunnerBase(CommandRunner, RetryMixin):
                     assert res.ok, f"Failed to move {temp_remote} to {dst}"
 
                 self.log.debug("<%s>: Command %s with status %s", self.hostname, result.command, result.exited)
-                if result.exited:
-                    files_sent = False
+                files_sent = not result.exited
         return files_sent
 
     def use_rsync(self) -> bool:
