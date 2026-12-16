@@ -27,6 +27,7 @@ from sdcm.sct_events.filters import DbEventsFilter, EventsFilter, EventsSeverity
 from sdcm.sct_events.group_common_events import (
     ignore_aborted_snapshot_upload_storage_io_errors,
     ignore_drop_table_during_repair_errors,
+    ignore_max_memory_for_unlimited_query_soft_limit,
     ignore_raft_applier_gate_closed_errors,
     ignore_raft_topology_cmd_failing,
     ignore_take_snapshot_failing,
@@ -412,6 +413,39 @@ def test_ignore_raft_topology_cmd_stream_ranges_failing(error, expected):
     apply_filters(ignore_raft_topology_cmd_failing, event)
 
     assert (event.severity == Severity.WARNING) is expected
+
+
+@pytest.mark.usefixtures("events_function_scope")
+@pytest.mark.parametrize(
+    "logger,expected",
+    [
+        pytest.param("mutation_partition", True, id="mutation-partition-logger"),
+        pytest.param("query", True, id="query-logger"),
+        pytest.param("storage_proxy", False, id="other-logger"),
+    ],
+)
+def test_ignore_max_memory_for_unlimited_query_soft_limit(logger, expected):
+    """The unpaged query soft limit warning is filtered with both the old and the new logger name."""
+    created_filters = []
+    original_init = DbEventsFilter.__init__
+
+    def spy_init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        created_filters.append(self)
+
+    event = DatabaseLogEvent.WARNING().add_info(
+        node="node-1",
+        line_number=1,
+        line="2026-12-16T15:38:25.019 node-1  !WARNING | scylla[6919]  [shard 0:stmt] "
+        f"{logger} - Memory usage of unpaged query exceeds soft limit of 1048576 (configured via "
+        "max_memory_for_unlimited_query_soft_limit)",
+    )
+
+    # The filter expires when the context exits, so evaluate it inside.
+    with unittest.mock.patch.object(DbEventsFilter, "__init__", spy_init):
+        with ignore_max_memory_for_unlimited_query_soft_limit():
+            assert len(created_filters) == 1
+            assert created_filters[0].eval_filter(event) is expected
 
 
 @pytest.mark.parametrize(

@@ -339,7 +339,8 @@ def ignore_max_memory_for_unlimited_query_soft_limit():
         stack.enter_context(
             DbEventsFilter(
                 db_event=DatabaseLogEvent.WARNING,
-                line="mutation_partition - Memory usage of unpaged query exceeds soft limit",
+                # Logged by the "query" logger since scylladb/scylladb#33233, by "mutation_partition" before.
+                line="(mutation_partition|query) - Memory usage of unpaged query exceeds soft limit",
             )
         )
         yield
