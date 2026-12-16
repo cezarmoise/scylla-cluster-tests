@@ -33,6 +33,10 @@ PERCENT_CONVERSION = re.compile(r"%(?:\([^)]*\))?[-#0 +]*\d*(?:\.\d+)?[a-zA-Z]")
 # the reader and this package build `jira:<key>` and GitHub API URLs (`/repos/{repo}/issues/{n}`)
 # from their arguments and hold no refs of their own; so do the CI helpers in .github/
 SKIPPED_PATHS = ("unit_tests/", "sdcm/utils/issues.py", "utils/issues_cache/", ".github/")
+# the integration tests read the state of real issues (e.g. test_utils_issues.py), so their refs are cached
+SCANNED_TEST_PATHS = ("unit_tests/integration/",)
+# issues that don't exist on purpose: test_utils_issues.py checks how the readers treat a missing issue
+MISSING_ISSUE_REFS = {"jira:STAG-100000"}
 
 
 def normalize(value: str) -> str | None:
@@ -122,7 +126,8 @@ def scan_branch(repo_dir: Path, ref: str) -> tuple[dict[str, set[str]], list[str
         meta, _, path = line.partition("\t")
         if meta.split()[1] != "blob":  # skip submodules
             continue
-        if (path.endswith(".py") and not path.startswith(SKIPPED_PATHS)) or path.endswith("issue_by_keyword.yaml"):
+        scanned = path.startswith(SCANNED_TEST_PATHS) or not path.startswith(SKIPPED_PATHS)
+        if (path.endswith(".py") and scanned) or path.endswith("issue_by_keyword.yaml"):
             paths.append(path)
     blobs = _git(repo_dir, "cat-file", "--batch", stdin="".join(f"{ref}:{p}\n" for p in paths).encode())
     found: dict[str, set[str]] = {}
@@ -138,7 +143,7 @@ def scan_branch(repo_dir: Path, ref: str) -> tuple[dict[str, set[str]], list[str
         else:
             refs, runtime = extract_python(source, f"{ref}:{path}")
             unresolved += [f"{path}:{line}" for line in runtime]
-        for r in refs:
+        for r in refs - MISSING_ISSUE_REFS:
             if r.startswith("jira:") or r.split("/", 1)[0].lower() in ALLOWED_OWNERS:
                 found.setdefault(r, set()).add(path)
     return found, unresolved

@@ -107,12 +107,13 @@ def test_scan_writes_manifest_for_matching_branches_only(tmp_path):
     """The scan command writes a manifest of refs from matching branches and lists runtime-built refs as unresolved."""
     repo = tmp_path / "repo"
     (repo / "sdcm").mkdir(parents=True)
-    (repo / "unit_tests").mkdir()
+    (repo / "unit_tests" / "integration").mkdir(parents=True)
     (repo / "sdcm" / "a.py").write_text(
         'SkipPerIssues("scylladb/scylladb#1", p)\nURL = "https://github.com/pytest-dev/pytest/issues/5"\n'
         'SkipPerIssues(f"scylladb/scylladb#{n}", p)\n'
     )
     (repo / "unit_tests" / "test_a.py").write_text('SkipPerIssues("scylladb/scylladb#2", p)\n')
+    (repo / "unit_tests" / "integration" / "test_b.py").write_text('SkipPerIssues("scylladb/qa-tasks#3", p)\n')
     (repo / ".github").mkdir()
     (repo / ".github" / "labels.py").write_text('URL = f"https://api.github.com/repos/{repo}/issues/{n}/labels"\n')
     (repo / "utils" / "issues_cache").mkdir(parents=True)
@@ -130,9 +131,33 @@ def test_scan_writes_manifest_for_matching_branches_only(tmp_path):
     assert set(manifest) == {"version", "repo", "label", "label_description", "generated_at", "refs", "unresolved"}
     assert manifest["version"] == 1
     assert manifest["label"] == "used-by-sct"
-    # unit_tests/, utils/issues_cache/, .github/ and third-party orgs are excluded; feature-x doesn't match the branch pattern
-    assert manifest["refs"] == {"scylladb/scylladb#1": [{"branch": "master", "file": "sdcm/a.py"}]}
+    # unit_tests/ (but unit_tests/integration/), utils/issues_cache/, .github/ and third-party orgs are excluded;
+    # feature-x doesn't match the branch pattern
+    assert manifest["refs"] == {
+        "scylladb/qa-tasks#3": [{"branch": "master", "file": "unit_tests/integration/test_b.py"}],
+        "scylladb/scylladb#1": [{"branch": "master", "file": "sdcm/a.py"}],
+    }
     assert manifest["unresolved"] == ["master:sdcm/a.py:3"]
+
+
+def test_scan_leaves_missing_issue_refs_out_of_manifest(tmp_path):
+    """The scan keeps the refs of issues that don't exist on purpose out of the manifest."""
+    repo = tmp_path / "repo"
+    (repo / "unit_tests" / "integration").mkdir(parents=True)
+    (repo / "unit_tests" / "integration" / "test_c.py").write_text(
+        'SkipPerIssues("https://scylladb.atlassian.net/browse/STAG-100000", p)\nSkipPerIssues("jira:STAG-399", p)\n'
+    )
+    _git(repo, "init", "-q")
+    _git(repo, "add", ".")
+    _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
+    _git(repo, "update-ref", "refs/remotes/origin/master", "HEAD")
+    out = tmp_path / "refs" / "sct.json"
+
+    main(["scan", "--repo-dir", str(repo), "--out", str(out)])
+
+    assert json.loads(out.read_text())["refs"] == {
+        "jira:STAG-399": [{"branch": "master", "file": "unit_tests/integration/test_c.py"}]
+    }
 
 
 def test_csvs_are_readable_by_sct_reader(tmp_path, monkeypatch):
