@@ -242,6 +242,22 @@ def test_info_level_runtime_error_line_is_suppressed():
     assert event.severity == Severity.SUPPRESS
 
 
+def test_sct_own_message_is_suppressed():
+    """A line SCT wrote to the node's syslog raises no event, whatever Scylla error it quotes."""
+    line = (
+        "2026-08-10T14:49:26.245 longevity-10gb-3h-2026-2-db-node-8d5a66e2-eastus-4  !INFO | "
+        "scylla-cluster-tests[9077] nodetool /usr/bin/nodetool decommission failed after 4.73s on "
+        "longevity-10gb-3h-2026-2-db-node-8d5a66e2-eastus-4 [10.0.0.8] - Error: Encountered a bad command exit code! "
+        "Command: '/usr/bin/nodetool decommission ' Exit code: 4 Stdout: Stderr: error executing POST request to "
+        "http://localhost:10000/storage_service/decommission with parameters {}: remote replied with status code 500 "
+        "Internal Server Error: std::runtime_error (Decommission failed. See earlier errors (aborted on user request). "
+        "Request ID: ac8a5ddc-94ca-11f1-a660-9be97accf682)"
+    )
+    event = find_log_event(SYSTEM_ERROR_EVENTS_PATTERNS, line)
+    assert event.type == DatabaseLogEvent.SCT_MESSAGE.type
+    assert event.severity == Severity.SUPPRESS
+
+
 def test_raft_transfer_snapshot_not_implemented_line_is_suppressed():
     """Real example (SCYLLADB-2565) that flooded a run with RUNTIME_ERROR/ERROR events."""
     line = (
@@ -262,6 +278,13 @@ def test_raft_transfer_snapshot_not_implemented_line_is_suppressed():
             "topology change coordinator fiber got error std::runtime_error (connection is closed)",
             DatabaseLogEvent.RUNTIME_ERROR,
             id="error_level_runtime_error",
+        ),
+        pytest.param(
+            "2026-08-10T14:49:25.651 longevity-10gb-3h-2026-2-db-node-8d5a66e2-eastus-4  !ERR | scylla[8547]  "
+            "[shard 0:strm] raft_topology - Decommission failed. See earlier errors (aborted on user request). "
+            "Request ID: ac8a5ddc-94ca-11f1-a660-9be97accf682",
+            DatabaseLogEvent.DATABASE_ERROR,
+            id="error_level_decommission_failed",
         ),
         pytest.param(
             "2021-11-26T05:05:08+00:00 db-node-1 !    INFO |  [shard 0] rpc - client 10.0.2.7:62608 msg_id 2:  "

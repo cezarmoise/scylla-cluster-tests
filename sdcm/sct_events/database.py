@@ -29,6 +29,7 @@ LOGGER = logging.getLogger(__name__)
 
 
 class DatabaseLogEvent(LogEvent, abstract=True):
+    SCT_MESSAGE: Type[LogEventProtocol]
     OVERSIZED_ALLOCATION: Type[LogEventProtocol]
     TOPOLOGY_BARRIER_STALL: Type[LogEventProtocol]
     WARNING: Type[LogEventProtocol]
@@ -125,6 +126,8 @@ class TopologyBarrierStallMixin(BacktraceAggregationMixin, Generic[T_log_event])
         return super().add_info(node=node, line=line, line_number=line_number)
 
 
+# Written by BaseNode.log_message; may quote any Scylla error, e.g. the stderr of a failed nodetool command
+DatabaseLogEvent.add_subevent_type("SCT_MESSAGE", severity=Severity.SUPPRESS, regex=r"scylla-cluster-tests\[\d+\]")
 # cause this is warning level, it's need to be before WARNING being suppressed
 DatabaseLogEvent.add_subevent_type(
     "OVERSIZED_ALLOCATION",
@@ -281,7 +284,8 @@ DatabaseLogEvent.add_subevent_type("TABLET_SPLIT", severity=Severity.DEBUG, rege
 DatabaseLogEvent.add_subevent_type("TABLET_MERGE", severity=Severity.DEBUG, regex=r"Detected tablet merge for table")
 
 # Matching precedence: DbLogReader stops at the first pattern that matches a line.
-# The list is partitioned by log level:
+# SCT_MESSAGE goes first, as SCT's own lines may quote text that any other pattern matches.
+# The rest of the list is partitioned by log level:
 #   1. WARN-level handling: OVERSIZED_ALLOCATION and TOPOLOGY_BARRIER_STALL are the WARN-level lines we do want
 #      as ERROR, so they go before WARNING suppresses the rest.
 #   2. Every WARNING/NORMAL/DEBUG subevent. These may legitimately match INFO-level lines (GATE_CLOSED,
@@ -292,6 +296,7 @@ DatabaseLogEvent.add_subevent_type("TABLET_MERGE", severity=Severity.DEBUG, rege
 #   4. Every ERROR/CRITICAL subevent, i.e. content-only regexes that should fire only on non-INFO lines.
 # Relative order inside each group is unchanged from before the partitioning.
 SYSTEM_ERROR_EVENTS = (
+    DatabaseLogEvent.SCT_MESSAGE(),
     # 1. WARN-level
     DatabaseLogEvent.OVERSIZED_ALLOCATION(),
     DatabaseLogEvent.TOPOLOGY_BARRIER_STALL(),

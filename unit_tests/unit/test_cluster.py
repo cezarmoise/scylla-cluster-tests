@@ -1338,6 +1338,23 @@ def test_get_tables_with_sstable_folder():
     node.remoter.sudo.assert_called_once()
 
 
+def test_log_message_writes_a_single_line():
+    """Syslog tags only the first line of a message, so a multi-line one is joined before it is sent."""
+    node = unittest.mock.MagicMock()
+
+    BaseNode.log_message(node, "nodetool failed - Error: bad exit code!\n\nStderr:\n\nstd::runtime_error (failed)\n")
+
+    node.remoter.run.assert_called_once_with(
+        "logger -p info -t scylla-cluster-tests "
+        "'nodetool failed - Error: bad exit code! Stderr: std::runtime_error (failed)'",
+        ignore_status=True,
+        verbose=False,
+        retry=0,
+        timeout=10,
+        suppress_errors=True,
+    )
+
+
 def test_network_configuration_skips_a_destroyed_node():
     """`ip -j link` must not be attempted against a node whose instance is already gone."""
     node = unittest.mock.MagicMock()

@@ -4891,6 +4891,8 @@ class BaseNode(AutoSshContainerMixin):
 
     def log_message(self, message: str, level: str = "info") -> None:
         try:
+            # syslog tags only the first line; DbLogReader takes the untagged rest for Scylla output
+            message = " ".join(message.split())
             self.remoter.run(
                 f"logger -p {level} -t scylla-cluster-tests {shlex.quote(message)}",
                 ignore_status=True,

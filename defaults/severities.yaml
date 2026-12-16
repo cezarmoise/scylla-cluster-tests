@@ -20,6 +20,7 @@ FullPartitionScanReversedOrderEvent: ERROR
 FullPartitionScanEvent: ERROR
 TombstoneGcVerificationEvent: ERROR
 FullScanAggregateEvent: ERROR
+DatabaseLogEvent.SCT_MESSAGE: NORMAL
 DatabaseLogEvent.OVERSIZED_ALLOCATION: ERROR
 DatabaseLogEvent.TOPOLOGY_BARRIER_STALL: ERROR
 DatabaseLogEvent.WARNING: WARNING
