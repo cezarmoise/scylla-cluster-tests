@@ -10,7 +10,7 @@ Detailed step-by-step instructions for the subagent executing inside its worktre
 | `rebase <BASE_REF>` | Fetch latest base branch and rebase PR onto it |
 | `rebase-continue` | Continue rebase after resolving conflicts |
 | `resolve-commit` | Stage tracked changes + temp commit (--no-verify) |
-| `prepare-recommit <BASE_REF>` | Tag resolved tree, hard-reset to base for clean recommit |
+| `prepare-recommit <BASE_REF>` | Save resolved tree as a per-worktree ref, hard-reset to base for clean recommit |
 | `recommit <HASH>` | Copy files from resolved tree for one commit, commit with original author |
 | `push <REMOTE> <BRANCH>` | Force-push the fixed branch (--force-with-lease) |
 | `update-pr <PR>` | Remove 'conflicts' label + mark ready |
