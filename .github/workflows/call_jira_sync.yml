@@ -14,7 +14,7 @@ jobs:
     # The shared script ignores a removed backport/* label.
     if: >-
       !(github.event.action == 'unlabeled' && startsWith(github.event.label.name, 'backport/'))
-    uses: scylladb/github-automation/.github/workflows/main_pr_events_jira_sync.yml@7fcfb39cf59fa94aead549482584fa5c17a1ff1a # main
+    uses: scylladb/github-automation/.github/workflows/main_pr_events_jira_sync.yml@fb443b926322db1bd8dcac03cdad6c240fc1c4e4 # main
     with:
       caller_action: ${{ github.event.action }}
     secrets:

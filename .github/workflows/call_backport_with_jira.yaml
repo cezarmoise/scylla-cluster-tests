@@ -44,7 +44,7 @@ jobs:
   # Adds promoted-to-* labels and triggers/continues the backports for merged commits.
   backport-on-push:
     if: github.event_name == 'push'
-    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@7fcfb39cf59fa94aead549482584fa5c17a1ff1a # main
+    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@fb443b926322db1bd8dcac03cdad6c240fc1c4e4 # main
     with:
       event_type: 'push'
       base_branch: ${{ github.ref }}
@@ -65,7 +65,7 @@ jobs:
       && startsWith(github.event.label.name, 'backport/')
       && github.event.label.name != 'backport/none'
       && !endsWith(github.event.label.name, '-done')
-    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@7fcfb39cf59fa94aead549482584fa5c17a1ff1a # main
+    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@fb443b926322db1bd8dcac03cdad6c240fc1c4e4 # main
     with:
       event_type: 'labeled'
       base_branch: refs/heads/${{ github.event.pull_request.base.ref }}
@@ -83,7 +83,7 @@ jobs:
   # with 'cascade_backport', create the backport PR for the next lower version.
   backport-chain:
     if: github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.merged == true
-    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@7fcfb39cf59fa94aead549482584fa5c17a1ff1a # main
+    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@fb443b926322db1bd8dcac03cdad6c240fc1c4e4 # main
     with:
       event_type: 'chain'
       base_branch: refs/heads/${{ github.event.pull_request.base.ref }}
