@@ -186,21 +186,21 @@ def test_commands_without_a_range_or_a_row_count(cmd, expected):
 
 
 @pytest.mark.parametrize(
-    "factor, threads, throttle",
+    "factor, threads",
     [
-        pytest.param(Fraction(6), 300, 225000, id="24xlarge"),
-        pytest.param(Fraction(1, 4), 13, 9375, id="minimum_step"),
-        pytest.param(Fraction(1), 50, 37500, id="reference"),
+        pytest.param(Fraction(6), 800, id="24xlarge_capped"),
+        pytest.param(Fraction(1, 4), 200, id="minimum_step"),
+        pytest.param(Fraction(1), 800, id="reference"),
     ],
 )
-def test_preload_rate_scales_with_its_rows(factor, threads, throttle):
-    """The preload's threads and throttle scale with its rows, so it takes as long as on the reference."""
+def test_preload_rate_scales_with_its_rows(factor, threads):
+    """The preload's threads scale with its rows, up to MAX_PRELOAD_THREADS per loader."""
     params = load_test_case_params()
     scale = DatasetScale(ram=factor, disk=factor, preload=factor)
     scaled = scale_dataset_params(params, scale)
 
     for cmd in scaled["prepare_write_cmd"]:
-        assert f"-rate threads={threads} throttle={throttle}/s" in cmd
+        assert f"-rate threads={threads} -col" in cmd
     # The measured steps keep their placeholders.
     assert all("'threads=$threads $throttle'" in cmd for cmd in scaled["stress_cmd_w"] + scaled["stress_cmd_r"])
     assert all("'threads=$threads'" in cmd for cmd in scaled["stress_cmd_cache_warmup"])

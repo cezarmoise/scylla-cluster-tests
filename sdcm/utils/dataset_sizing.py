@@ -53,9 +53,11 @@ SCALE_BY_PARAM = {
     "stress_cmd_w": "disk",
 }
 
-# The preload writes at a fixed rate; its rate and threads scale with its rows, so it takes as long as on the
+# The preload's throttle and threads scale with its rows, so a throttled preload takes as long as on the
 # reference instance type and fits its prepare_stress_duration and the test's setup allowance on any node size.
 RATE_SCALED_PARAMS = ("prepare_write_cmd",)
+# The most cassandra-stress threads per loader a scaled preload gets: 800 is the most measured (SCT-2006).
+MAX_PRELOAD_THREADS = 800
 
 SEQ_RANGE = re.compile(r"\bseq=(\d+)\.\.(\d+)")
 # 'n=<rows>' only: not 'n=FIXED(1)' of a column spec, nor the end of another option such as 'conn=8'.
@@ -235,7 +237,10 @@ def scale_stress_rate(stress_cmd: str, scale: Fraction) -> str:
             stress_cmd,
         )
     stress_cmd = THROTTLE.sub(lambda rate: f"throttle={max(1, round(int(rate.group(1)) * scale))}/s", stress_cmd)
-    return THREADS.sub(lambda threads: f"threads={max(1, math.ceil(int(threads.group(1)) * scale))}", stress_cmd)
+    return THREADS.sub(
+        lambda threads: f"threads={min(MAX_PRELOAD_THREADS, max(1, math.ceil(int(threads.group(1)) * scale)))}",
+        stress_cmd,
+    )
 
 
 def scale_dataset_params(params: dict, scale: DatasetScale) -> dict[str, list[str] | str]:

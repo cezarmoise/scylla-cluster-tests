@@ -20,6 +20,7 @@ from performance_regression_test import PerformanceRegressionTest
 from sdcm.argus_results import (
     LATENCY_ERROR_THRESHOLDS,
     PerfStatResult,
+    PreloadTimingResult,
     send_best_throughput_result_to_argus,
     send_goodput_results_to_argus,
 )
@@ -148,6 +149,17 @@ def perf_stat_per_op(
         # msec of CPU the scylla threads ran, so the counters can be checked against the reactor load
         row["CPUs used"] = counters["task-clock"][0] / 1000 / PERF_STAT_SECONDS
     return row
+
+
+def submit_results_best_effort(argus_client, table, log, what: str):
+    """Sends an optional diagnostic table to Argus, and only warns when that fails.
+
+    Not submit_results_to_argus: it turns an Argus validation failure into an ERROR event that fails the test.
+    """
+    try:
+        argus_client.submit_results(table)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Failed to send the %s to Argus: %s", what, exc)
 
 
 def add_verdicts(per_node: dict[str, dict]) -> dict[str, dict]:
@@ -512,8 +524,9 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
         self.run_fstrim_on_all_db_nodes()
         # run a write workload as a preparation
         if workload.preload_data and not skip_optional_stage("perf_preload_data"):
-            self.preload_data()
+            preload_time, preload_op_rate = self.preload_data()
             self.run_post_prepare_cql(workload=workload)
+            self._report_preload_timing(preload_time, preload_op_rate)
             self.wait_no_compactions_running(n=400, sleep_time=120)
             # In the test_read performance test, we observed that even without any write operations, compactions were occurring.
             # These compactions are a result of tablet splits and can happen several minutes after the wait_no_compactions function
@@ -524,9 +537,10 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
             self.wait_for_no_tablets_splits()
             self.run_fstrim_on_all_db_nodes()
 
-        self.run_gradual_increase_load(
-            workload=workload, stress_num=stress_num, num_loaders=num_loaders, test_name=test_name
-        )
+        if not skip_optional_stage("main_load"):
+            self.run_gradual_increase_load(
+                workload=workload, stress_num=stress_num, num_loaders=num_loaders, test_name=test_name
+            )
 
     def split_commands_per_loader(self, workload: Workload, num_loaders: int) -> Workload:
         """Give the workload one stress command per loader, so every loader generates load whatever n_loaders is.
@@ -597,6 +611,7 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
             self.log.debug("Next compaction strategy will be used %s", compaction_strategy)
             params["compaction_strategy"] = compaction_strategy
 
+        start = time.perf_counter()
         for stress_cmd in population_commands:
             params.update(
                 {
@@ -609,10 +624,23 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
             self.log.debug(f"RUNNING stress cmd: {stress_cmd}")
             stress_queue.append(self.run_stress_thread(**params))
 
+        results = []
         for stress in stress_queue:
-            self.get_stress_results(queue=stress, store_results=False)
+            results.extend(self.get_stress_results(queue=stress, store_results=False) or [])
 
-        self.log.info("Dataset has been populated")
+        elapsed = time.perf_counter() - start
+        op_rate = self._aggregate_ops_rate(results, num_loaders=1, num_commands=1)
+        self.log.info("Dataset has been populated in %.0f seconds, at %.0f ops/s", elapsed, op_rate)
+        return elapsed, op_rate
+
+    def _report_preload_timing(self, preload_time: float, preload_op_rate: float):
+        table = PreloadTimingResult()
+        for column, value in (
+            ("preload time", round(preload_time)),
+            ("preload op rate", round(preload_op_rate)),
+        ):
+            table.add_result(column=column, row="preload", value=value, status=Status.UNSET)
+        submit_results_best_effort(self.test_config.argus_client(), table, self.log, "preload timing")
 
     def prepare_schema(self, workload: Workload):
         if workload.prepare_schema and (prepare_stress_cmds := self.params.get("prepare_stress_cmd")):
@@ -976,11 +1004,9 @@ class PerformanceRegressionPredefinedStepsTest(PerformanceRegressionTest):
                 elif column != "counted":
                     shown = round(value / 1000 if column in in_thousands else value, 2 if column == "IPC" else 1)
                     table.add_result(column=column, row=row, value=shown, status=Status.UNSET)
-        # not submit_results_to_argus: it turns an Argus validation failure into an ERROR event that fails the test
-        try:
-            self.test_config.argus_client().submit_results(table)
-        except Exception as exc:  # noqa: BLE001
-            self.log.warning("Failed to send the perf stat results of step %s to Argus: %s", step, exc)
+        submit_results_best_effort(
+            self.test_config.argus_client(), table, self.log, f"perf stat results of step {step}"
+        )
 
     def drop_keyspace(self, keyspace_name):
         self.log.debug(f"Drop keyspace {keyspace_name}")
