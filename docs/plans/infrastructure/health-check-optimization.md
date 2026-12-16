@@ -2,7 +2,7 @@
 status: in_progress
 domain: framework
 created: 2026-01-11
-last_updated: 2026-12-13
+last_updated: 2026-12-16
 owner: fruch
 ---
 
@@ -57,7 +57,8 @@ This produces three distinct pain points:
    an active nemesis is legitimately unavailable, but every other node reports
    it as down and retries over it. The framework's current answer is to disable
    health checks entirely whenever more than one nemesis runs, which trades the
-   cost for a complete loss of the safety gate. *Still open*: Phase 5.
+   cost for a complete loss of the safety gate. *Fixed*: Phase 5 leaves those
+   nodes out of the gate and runs it under parallel nemesis again.
 
 ## Current State
 
@@ -131,6 +132,12 @@ now checks the nodes concurrently, and so does
   settles it for the gate; later nodes report it without retrying. Landed in
   [#17589](https://github.com/scylladb/scylla-cluster-tests/pull/17589)
   ([SCT-1779](https://scylladb.atlassian.net/browse/SCT-1779), Phase 4, second half).
+- **Nodes under nemesis left out; the gate runs under parallel nemesis** — the
+  nodes marked as running a nemesis are not checked, and the other nodes do not
+  report them as down. The gate runs at any nemesis count, with the
+  running-nemesis count check and partition validation. Landed in
+  [#17834](https://github.com/scylladb/scylla-cluster-tests/pull/17834)
+  ([SCT-1311](https://scylladb.atlassian.net/browse/SCT-1311), Phase 5).
 
 Parallelism reduced wall-clock by roughly the worker count but did not remove
 the underlying waiting — the sleeps are now paid five at a time instead of one
@@ -190,22 +197,18 @@ questions were blocking review of the rest.
 
 ## Implementation Phases
 
-Phases 1, 2, 3, 4 and 8 are complete, and so is Phase 8's fix.
+Phases 1, 2, 3, 4, 5 and 8 are complete, and so is Phase 8's fix.
 
-**Order of the remaining work.** The healthy gate is now cheap, so the largest
-remaining gap is not cost but coverage: tests with more than one nemesis run
-with no gate at all.
+**Order of the remaining work.** The healthy gate is cheap and runs under
+parallel nemesis again, so what remains is the size of the largest clusters.
 
-1. **Phase 5** — exclude nodes under nemesis and restore the gate under
-   parallel nemesis. Its dependency on Phase 4 is met: the backoff makes a
-   transient disagreement cheap, and excluding the disrupted nodes removes the
-   main expected source of a persistent one.
-2. **Phase 6** — first measure the gate after the Phase 8 fix on 20 to 30
-   nodes, and with more workers. The worker count is already an option; build
-   the modes only if a higher count does not make large-cluster gates cheap
-   enough.
-3. **Phase 7** — after Phase 5, and after Phase 6 if it is built.
-5. **Sampling** ([SCT-1315](https://scylladb.atlassian.net/browse/SCT-1315)) —
+1. **Phase 6** — first measure the gate after the Phase 8 fix on 30 nodes, with
+   5 and with 15 workers. The worker count is already an option. If a healthy
+   60-node gate is 30 s or less with more workers, the modes are not built and
+   Phase 7 documents the worker count per cluster size instead.
+2. **Phase 7** — the documentation that does not depend on the measurement is
+   written; the settings per cluster size wait for Phase 6.
+3. **Sampling** ([SCT-1315](https://scylladb.atlassian.net/browse/SCT-1315)) —
    its own plan, last.
 
 ---
@@ -460,7 +463,7 @@ about itself still pays its own budget, alongside the other workers.
 
 ---
 
-### Phase 5: Exclude nodes under nemesis; restore the gate under parallel nemesis
+### Phase 5: Exclude nodes under nemesis; restore the gate under parallel nemesis — COMPLETE
 
 **Importance**: Critical
 **Tracked as**: [SCT-1311](https://scylladb.atlassian.net/browse/SCT-1311)
@@ -490,6 +493,11 @@ partition validation — run again.
 fail on a parallel runner's own disruption, and under a single nemesis only
 background-helper nodes are marked at gate time. `cluster_health_check: false`
 stays the way to turn the gate off.
+
+**Shipped** in [#17834](https://github.com/scylladb/scylla-cluster-tests/pull/17834).
+Partition validation connects through the first node not under nemesis. When
+every node is under nemesis, no node is checked and the count check still runs.
+A node is checked again by the first gate after its nemesis releases it.
 
 **Definition of Done**:
 - [x] Nodes marked as running a nemesis are not themselves checked
@@ -549,10 +557,39 @@ cluster_health_check_operations: ['status', 'raft']
 **Dependencies**: Phase 5, and Phase 6 if it is built
 **Tracked as**: [SCT-1313](https://scylladb.atlassian.net/browse/SCT-1313)
 
+**Recommended settings per cluster size.** To be filled in from the Phase 6
+measurement (30 nodes on i7i.2xlarge, 5 against 15
+`cluster_health_check_parallel_workers`): the worker count for each cluster
+size, what it costs a healthy gate, and its tradeoffs. If Phase 6 builds the
+check modes, the mode for each size goes here too. Until then the default of 5
+workers stays the recommendation.
+
+**Migration note.** `cluster_health_check: false` turns off the gate before
+each nemesis, and also the check of one node after the cluster or a new node
+starts (`sdcm/cluster.py:BaseScyllaCluster.wait_for_init`). Eleven
+configurations set it. Only the ones that set it for speed, or because of the
+parallel-nemesis bail-out that Phase 5 removed, may drop it. None is changed by
+this phase until the settings above are known.
+
+| Configuration | Why it is off | Can drop it |
+|---------------|---------------|-------------|
+| `configurations/scale/scale-40-60.yaml` | "Takes too long on big clusters" | Yes, first: a healthy 60-node gate is about 30 s with 5 workers, against 10-minute stress rounds |
+| `configurations/scale/scale-180-200.yaml` | Same | After Phase 6, with the worker count it gives for 200 nodes |
+| `configurations/scale/scale-450-500.yaml` | Same | After Phase 6, with the worker count it gives for 500 nodes |
+| `test-cases/longevity/longevity-aws-custom-d2-workload1-5dcs.yaml` | 60 nodes in 5 DCs; its comment waits for [#9547](https://github.com/scylladb/scylla-cluster-tests/issues/9547), this plan | Yes, in a trial run first: it is the multi-DC case this plan never measured |
+| `test-cases/longevity/longevity-2TB-48h-authorization-and-tls-ssl-1dis-2nondis-nemesis.yaml` | Three parallel nemeses; the gate failed on their disruptions ([#1919](https://github.com/scylladb/scylla-cluster-tests/pull/1919)) | Yes: Phase 5 leaves the disrupted nodes out. It is the first parallel-nemesis job to roll out on |
+| `test-cases/performance/perf-regression-latency-650gb-with-nemesis.yaml` | Validation failed on `branch-perf-v15` until two fixes were backported, not speed | No, not by this plan: the performance team decides |
+| `test-cases/performance/perf-regression-latency-650gb-elasticity.yaml` | Same | Same |
+| `test-cases/performance/perf-regression-latency-2.5tb-elasticity.yaml` | Copied from the 650 GB elasticity test | Same |
+| `test-cases/performance/perf-regression-latency-backup-nemesis.yaml` | No reason recorded | Same |
+| `test-cases/performance/perf-regression-latency-650gb-upgrade.yaml` | No reason recorded; the test has no nemesis, so only the check after start is off | Same |
+| `test-cases/features/elasticity/longevity-elasticity-many-small-tables.yaml` | No reason recorded; `NoOpMonkey` runs no gate, so only the check after start is off | Yes, it costs one node check; ask its owner |
+
 **Definition of Done**:
-- [ ] `docs/configuration_options.md` regenerated
+- [x] `docs/configuration_options.md` regenerated: current, since Phase 5 added
+      no option. Regenerate again if Phase 6 adds one
 - [ ] Recommended settings per cluster size documented, with their tradeoffs
-- [ ] Migration note for tests that currently set `cluster_health_check: false`
+- [x] Migration note for tests that currently set `cluster_health_check: false`
       purely for speed, which may no longer need to
 - [ ] Large-cluster test-case configurations updated to the recommended settings
 - [ ] This plan's status advanced and its baseline table filled in
@@ -608,6 +645,6 @@ membership must still be detected in `full` and `basic` modes.
 | Shorter retries turn transient lag into false failures | High | Low | The backoff keeps the ceiling close to the old one (120 s against 135 s), so a lag that passed before still passes. The multi-DC case is untested; the attempt count stays one constant |
 | Short-circuiting hides a genuine per-node problem | High | Low | Short-circuit only where the disagreement is about another node's membership, never where it is about the reporting node |
 | Excluding nemesis nodes masks damage the nemesis caused | Medium | Medium | Exclusion is scoped to the disruption's duration; the node is checked on the next gate, once released |
-| Restoring the gate under parallel nemesis destabilises those tests | Medium | Medium | Parameter defaults preserve exclusion; roll out on a limited set of parallel-nemesis jobs first |
+| Restoring the gate under parallel nemesis destabilises those tests | Medium | Medium | Exclusion is always on, with no option to turn it off; roll out on a limited set of parallel-nemesis jobs first, starting with the one in Phase 7's migration note |
 | `minimal` mode misses split-brain | High | Medium | Not the default; documented limitation; recommended only alongside sampling |
 | Configuration surface grows unmanageable | Low | High | Two new parameters only; sampling deliberately deferred to its own plan |
