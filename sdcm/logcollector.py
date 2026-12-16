@@ -21,7 +21,6 @@ import shutil
 import tempfile
 import time
 import traceback
-import urllib.parse
 from collections import OrderedDict
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -731,8 +730,11 @@ class GrafanaScreenShot(GrafanaEntity):
                     )
 
                     screenshot_name = f"{self.name}-{dashboard.name}"
-                    # a whole dashboard is rendered at full height (height=-1), a single panel at its own
-                    request_params: dict = {"width": dashboard.resolution[0], "height": -1}
+                    # a whole dashboard is rendered at full height (height=-1), a single panel at its own.
+                    # kiosk needs a value: since 13.3.1 Grafana re-encodes the query before calling the
+                    # renderer, so a bare "kiosk" becomes "kiosk=", which Grafana's page does not take as
+                    # kiosk mode, and the screenshot shows the navigation menu and the top bar.
+                    request_params: dict = {"width": dashboard.resolution[0], "height": -1, "kiosk": "true"}
 
                     if dashboard.panel_title:
                         panel_id = MonitoringStack.get_panel_by_title(
@@ -758,12 +760,8 @@ class GrafanaScreenShot(GrafanaEntity):
                         f"{screenshot_name}-{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}-{node.name}.png",
                     )
                     LOGGER.debug("Get screenshot for url %s, save to %s", grafana_url, screenshot_path)
-                    # deliberately specifying params as string to be able to use kiosk mode
-                    # since requests can put a param without value, if using dict
-                    # https://github.com/psf/requests/issues/2651
-                    params_str = f"{urllib.parse.urlencode(request_params)}&kiosk"
                     session = _create_retry_session()
-                    with session.get(grafana_url, stream=True, params=params_str) as response:
+                    with session.get(grafana_url, stream=True, params=request_params) as response:
                         response.raise_for_status()
                         with open(screenshot_path, "wb") as output_file:
                             for chunk in response.iter_content(chunk_size=8192):
