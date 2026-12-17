@@ -278,6 +278,15 @@ does the same work in `sdcm/utils/minicloud/networking.py`.
 If you configure networking with a boot-time unit, that unit must include:
 `firewall-cmd --zone=trusted --change-interface=minicloud0`.
 
+On hosts with SELinux Enforcing (`getenforce`; for example, Fedora and RHEL), the setup script
+creates `minicloud0` under sudo, so the TUN device is labelled `unconfined_t`, and the container
+(`container_t`) may not open it. minicloud then only logs `host TUN not available` and keeps
+going: the guests boot, but cannot reach the metadata service and never get their SSH key.
+`minicloud_disable_selinux_label` (`SCT_MINICLOUD_DISABLE_SELINUX_LABEL`) starts the container
+with `--security-opt label=disable`, which turns off SELinux confinement for that container only.
+Left unset (the default), it is on when the docker daemon runs containers under SELinux labels
+(`docker info` lists `name=selinux`); `true` or `false` overrides the detection.
+
 ### Running on macOS
 
 Docker on macOS cannot give a container access to Hypervisor.framework (HVF). On macOS, SCT
@@ -514,6 +523,7 @@ also covers the native macOS setup.
 | "memory per shard too low" in a guest's Scylla log | `minicloud_lightweight_memory` below ~1.7 GiB + 1 GiB × `minicloud_lightweight_vcpus` |
 | start aborts with "could not extract minicloud-setup.sh" or "minicloud-setup.sh failed" | host networking could not be configured - pre-create the `minicloud0` device or grant passwordless sudo |
 | guests boot and get DHCP, but SSH fails with `AuthenticationError` until the timeout | the host firewall blocks the guests' IMDS requests, so no SSH key was injected - on firewalld hosts `scripts/minicloud-firewalld-zone.sh` moves `minicloud0` into the `trusted` zone at every start and fails the build when it cannot, so either the script never ran - check that the *Start Minicloud* stage called it, or run it by hand on the host - or the block comes from a non-firewalld firewall (ufw, plain nftables), which the script deliberately leaves alone |
+| SSH to every guest times out, `minicloud.log` has `host TUN not available` with `TUNSETIFF for 'minicloud0': Permission denied`, and the journal has an AVC `denied { relabelfrom } ... comm="minicloud" ... tclass=tun_socket` | SELinux Enforcing keeps the container from opening `minicloud0` - the detection missed it: set `SCT_MINICLOUD_DISABLE_SELINUX_LABEL=true` (`minicloud_disable_selinux_label`) |
 | `clean-resources` refuses to run: "minicloud is not reachable" | the container died; collect its logs (`docker logs minicloud`) - cleanup against a fresh emulator would only pretend to succeed |
 
 The container's own log is the emulator's view of the run: `docker logs minicloud`, and

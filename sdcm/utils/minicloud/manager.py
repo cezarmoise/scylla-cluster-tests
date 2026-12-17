@@ -105,6 +105,18 @@ def stop_host_node_exporter() -> None:
         )
 
 
+def docker_uses_selinux() -> bool:
+    """Whether the docker daemon runs containers under SELinux labels: `docker info` lists name=selinux."""
+    result = subprocess.run(
+        ["docker", "info", "--format", "{{json .SecurityOptions}}"], capture_output=True, check=False
+    )
+    try:
+        options = json.loads(result.stdout) if result.returncode == 0 else None
+    except ValueError:
+        options = None
+    return "name=selinux" in (options or [])
+
+
 class MinicloudManager:
     """Manages the minicloud Docker container lifecycle for SCT tests.
 
@@ -496,7 +508,7 @@ class MinicloudManager:
         previous run's sizing: a rerun with a new ``SCT_MINICLOUD_LIGHTWEIGHT_MEMORY`` (or a new
         loader or monitor size) would get the old guests, and a changed
         ``minicloud_container_memory`` would leave the host-memory gate measuring against a cap
-        nothing enforces.
+        nothing enforces. ``minicloud_disable_selinux_label`` is fixed at ``docker run`` as well.
 
         A container that cannot be inspected yields no gaps: absence of evidence is not a reason
         to throw away a working emulator (and every VM it hosts) mid-workflow.
@@ -534,6 +546,16 @@ class MinicloudManager:
         if self.config.native:
             return gaps
 
+        # --security-opt is fixed at docker run too. A whole HostConfig tells a failed inspect (None)
+        # from a container with no options (SecurityOpt null).
+        if isinstance(host_config := self._inspect_container("{{json .HostConfig}}"), dict):
+            running_label_disabled = "label=disable" in (host_config.get("SecurityOpt") or [])
+            if running_label_disabled != self.config.disable_selinux_label:
+                gaps.append(
+                    f"--security-opt label=disable is {running_label_disabled}, "
+                    f"this run wants {self.config.disable_selinux_label}"
+                )
+
         # docker's own caps, read back from HostConfig: an unset cap means no flag, which docker
         # reports as 0 - so the same "0" stands for both sides of "no limit".
         memory_gib = self._container_memory_gib()
@@ -564,7 +586,7 @@ class MinicloudManager:
         if self.backend in AZURE_BACKENDS and (gaps := self._container_azure_gaps()):
             return f"running {kind} is not usable for the '{self.backend}' backend: {', '.join(gaps)}"
         if sizing_gaps := self._container_sizing_gaps():
-            return f"running {kind} was started with different sizing: {', '.join(sizing_gaps)}"
+            return f"running {kind} was started with different settings: {', '.join(sizing_gaps)}"
         return ""
 
     def _container_memory_gib(self) -> float:
@@ -640,6 +662,11 @@ class MinicloudManager:
             raise
 
     def _start_container(self) -> None:
+        if self.config.disable_selinux_label is None:
+            self.config.disable_selinux_label = docker_uses_selinux()
+            LOGGER.info(
+                "minicloud_disable_selinux_label unset, docker SELinux labels: %s", self.config.disable_selinux_label
+            )
         if self.is_endpoint_healthy():
             running_image = self._get_running_image()
             expected_image = self.config.docker_image
@@ -692,6 +719,13 @@ class MinicloudManager:
         #      only take the host RAM they touch (BaseScyllaCluster.node_setup).
         if self.config.lock_guest_memory:
             docker_cmd += ["--ulimit", "memlock=-1:-1", "--cap-add", "IPC_LOCK"]
+
+        # minicloud-setup.sh creates minicloud0 under sudo, so the TUN device is labelled unconfined_t.
+        # With SELinux Enforcing, container_t may not relabelfrom it: TUNSETIFF fails with EACCES,
+        # minicloud only warns, and the guests never reach the host. This turns off SELinux
+        # confinement for this container only.
+        if self.config.disable_selinux_label:
+            docker_cmd += ["--security-opt", "label=disable"]
 
         # Optional docker limits. Unset means no cap, so the container stays bounded only by the
         # host - what every run did before these were configurable. A cap is what stops a

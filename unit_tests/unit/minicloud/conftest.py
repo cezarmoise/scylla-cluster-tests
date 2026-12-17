@@ -45,6 +45,13 @@ def no_mem_in_use():
 
 
 @pytest.fixture(autouse=True)
+def no_docker_selinux():
+    """Pin the docker SELinux lookup to off, so no test asks a real docker daemon."""
+    with patch("sdcm.utils.minicloud.manager.docker_uses_selinux", return_value=False):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def no_running_minicloud():
     """Pin the running-minicloud lookup to none, so no test probes a real endpoint or docker daemon."""
     with patch("sdcm.utils.minicloud.manager.MinicloudManager.running_lightweight_cmd", return_value=None):

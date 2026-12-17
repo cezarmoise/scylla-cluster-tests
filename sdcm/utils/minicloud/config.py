@@ -129,6 +129,12 @@ def _param_or_none(params, name: str):
     return None if value in (None, "") else value
 
 
+def _bool_param_or_none(params, name: str) -> bool | None:
+    """Return a boolean param, or None when it is missing or empty."""
+    value = _param_or_none(params, name)
+    return None if value is None else bool(value)
+
+
 def _size_param_or_none(params, name: str):
     """Return a size param, or None when it is missing, empty or still `auto`."""
     value = _param_or_none(params, name)
@@ -219,6 +225,9 @@ class MinicloudConfig:
     # minicloud_lock_guest_memory: lock guest RAM in the host instead of dropping Scylla's own
     # --lock-memory in the guests. See MinicloudManager.start() for what each side changes.
     lock_guest_memory: bool = True
+    # minicloud_disable_selinux_label: docker run --security-opt label=disable, for SELinux Enforcing hosts.
+    # None (unset): MinicloudManager asks the docker daemon when it starts the container.
+    disable_selinux_label: bool | None = False
     unresolved_auto: bool = False
     tls_port: int = MINICLOUD_TLS_PORT
     # set at runtime once the Azure credentials have been read
@@ -377,6 +386,7 @@ class MinicloudConfig:
             skip_memory_check=skip_memory_check,
             unresolved_auto=any(is_auto(_param_or_none(params, name)) for name in AUTO_SIZE_PARAMS),
             lock_guest_memory=lock_guest_memory,
+            disable_selinux_label=_bool_param_or_none(params, "minicloud_disable_selinux_label"),
             azure_scratch_resource_group=azure_scratch_resource_group,
         )
 

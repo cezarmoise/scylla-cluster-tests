@@ -59,6 +59,14 @@ class MinicloudConfigMixin(BaseModel):
         description="Name of the minicloud docker container. Change it to run two emulators on one "
         "host — a second run under the same name force-removes the first one's container",
     )
+    minicloud_disable_selinux_label: Boolean | None = SctField(
+        description="Start the minicloud container with --security-opt label=disable, which turns off "
+        "SELinux confinement for that container only. Needed on hosts with SELinux Enforcing "
+        "(Fedora, RHEL): there the container may not open the minicloud0 TUN device, so the guests "
+        "never reach the metadata service and SSH times out. Unset: on when the docker daemon runs "
+        "containers under SELinux labels (`docker info` lists name=selinux); true or false overrides that. "
+        "Ignored by native minicloud (macOS)",
+    )
     minicloud_docker_image: String = SctField(
         description="Explicit minicloud image override. Empty means the renovate-managed "
         "default from defaults/docker_images/minicloud/ (exposed as stress_image.minicloud)",

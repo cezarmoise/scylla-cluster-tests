@@ -13,7 +13,7 @@ import pytest
 from sdcm.utils.minicloud.azure import write_azure_env_file
 from sdcm.utils.minicloud.config import MinicloudConfig, MinicloudError
 from sdcm.utils.minicloud.endpoint import MINICLOUD_PORT
-from sdcm.utils.minicloud.manager import MinicloudManager, resolve_minicloud_sizing
+from sdcm.utils.minicloud.manager import MinicloudManager, docker_uses_selinux, resolve_minicloud_sizing
 from sdcm.utils.minicloud.manager import start_host_node_exporter as real_start_host_node_exporter
 from sdcm.utils.minicloud.tls import build_ca_bundle, system_ca_bundle
 
@@ -126,6 +126,53 @@ def test_start_without_guest_locking_runs_container_as_before(tmp_path, containe
     for flag in ("--ulimit", "IPC_LOCK", "--memory-swap", "--lock-guest-memory"):
         assert flag not in cmd
     assert ("--memory" in cmd) == bool(container_memory)
+
+
+@pytest.mark.parametrize("disable_selinux_label", [True, False])
+def test_start_disables_selinux_label_only_when_asked(tmp_path, disable_selinux_label):
+    """--security-opt label=disable lets the container open minicloud0 on SELinux Enforcing hosts."""
+    cmd = _started_docker_cmd(
+        MinicloudConfig(
+            state_dir=str(tmp_path),
+            log_file=str(tmp_path / "minicloud.log"),
+            disable_selinux_label=disable_selinux_label,
+        )
+    )
+    if disable_selinux_label:
+        assert cmd[cmd.index("--security-opt") + 1] == "label=disable"
+    else:
+        assert "--security-opt" not in cmd
+
+
+@pytest.mark.parametrize("docker_selinux", [True, False])
+def test_start_detects_selinux_label_when_unset(tmp_path, docker_selinux):
+    """Unset, the label is disabled exactly when the docker daemon runs containers under SELinux."""
+    config = MinicloudConfig(
+        state_dir=str(tmp_path), log_file=str(tmp_path / "minicloud.log"), disable_selinux_label=None
+    )
+    with patch("sdcm.utils.minicloud.manager.docker_uses_selinux", return_value=docker_selinux):
+        cmd = _started_docker_cmd(config)
+    assert config.disable_selinux_label is docker_selinux
+    assert ("label=disable" in cmd) is docker_selinux
+
+
+@pytest.mark.parametrize(
+    "returncode, stdout, expected",
+    [
+        (0, b'["name=seccomp,profile=builtin","name=selinux","name=cgroupns"]', True),
+        (0, b'["name=seccomp,profile=builtin","name=cgroupns"]', False),
+        (0, b"null", False),
+        (1, b"", False),
+        (0, b"not json", False),
+    ],
+    ids=["selinux", "no-selinux", "no-options", "docker-fails", "garbage"],
+)
+def test_docker_uses_selinux(returncode, stdout, expected):
+    """Only a docker daemon that lists name=selinux in SecurityOptions counts as labelling containers."""
+    with patch(
+        "sdcm.utils.minicloud.manager.subprocess.run", return_value=MagicMock(returncode=returncode, stdout=stdout)
+    ):
+        assert docker_uses_selinux() is expected
 
 
 def test_start_passes_intercept_s3(tmp_path):
@@ -334,12 +381,14 @@ RUNNING_DEFAULT_SIZING_CMD = [
 ]
 
 
-def _inspect_stub(cmd=None, memory=0, nano_cpus=0, memory_swap=None):
+def _inspect_stub(cmd=None, memory=0, nano_cpus=0, memory_swap=None, security_opt=None, host_config=True):
     """Stand in for `docker inspect` on the fields the sizing comparison reads."""
 
     def _inspect(go_template):
         if "Config.Cmd" in go_template:
             return cmd
+        if go_template == "{{json .HostConfig}}":
+            return {"SecurityOpt": security_opt} if host_config else None
         if "HostConfig.MemorySwap" in go_template:
             return memory if memory_swap is None else memory_swap
         if "HostConfig.Memory" in go_template:
@@ -388,6 +437,45 @@ def test_container_sizing_gaps_detects_changed_locking_mode(tmp_path, running_lo
         assert f"--lock-guest-memory is {running_locked}, this run wants {not running_locked}" in (
             manager._container_sizing_gaps()
         )
+
+
+@pytest.mark.parametrize("running_disabled", [True, False])
+def test_container_sizing_gaps_detects_changed_selinux_label(tmp_path, running_disabled):
+    """--security-opt is fixed at docker run, so toggling minicloud_disable_selinux_label must restart the container."""
+    manager = MinicloudManager(
+        config=MinicloudConfig(state_dir=str(tmp_path), disable_selinux_label=not running_disabled)
+    )
+    with (
+        _host_memory_stub(),
+        patch.object(
+            MinicloudManager,
+            "_inspect_container",
+            side_effect=_inspect_stub(
+                RUNNING_DEFAULT_SIZING_CMD,
+                memory=int(HOST_MEMORY_GIB * 1024**3),
+                security_opt=["label=disable"] if running_disabled else None,
+            ),
+        ),
+    ):
+        assert manager._container_sizing_gaps() == [
+            f"--security-opt label=disable is {running_disabled}, this run wants {not running_disabled}"
+        ]
+
+
+def test_container_sizing_gaps_skip_selinux_label_when_not_inspectable(tmp_path):
+    """A failed HostConfig inspect is no evidence the label differs: keep the container and its VMs."""
+    manager = MinicloudManager(config=MinicloudConfig(state_dir=str(tmp_path), disable_selinux_label=True))
+    with (
+        _host_memory_stub(),
+        patch.object(
+            MinicloudManager,
+            "_inspect_container",
+            side_effect=_inspect_stub(
+                RUNNING_DEFAULT_SIZING_CMD, memory=int(HOST_MEMORY_GIB * 1024**3), host_config=False
+            ),
+        ),
+    ):
+        assert manager._container_sizing_gaps() == []
 
 
 def test_container_sizing_gaps_detects_swap_allowed(tmp_path):

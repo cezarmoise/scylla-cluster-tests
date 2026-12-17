@@ -51,6 +51,17 @@ Name of the minicloud docker container. Change it to run two emulators on one ho
 **type:** str (appendable)
 
 
+<a id="minicloud_disable_selinux_label"></a>
+
+## **minicloud_disable_selinux_label** / SCT_MINICLOUD_DISABLE_SELINUX_LABEL
+
+Start the minicloud container with --security-opt label=disable, which turns off SELinux confinement for that container only. Needed on hosts with SELinux Enforcing (Fedora, RHEL): there the container may not open the minicloud0 TUN device, so the guests never reach the metadata service and SSH times out. Unset: on when the docker daemon runs containers under SELinux labels (`docker info` lists name=selinux); true or false overrides that. Ignored by native minicloud (macOS)
+
+**default:** N/A
+
+**type:** bool
+
+
 <a id="minicloud_docker_image"></a>
 
 ## **minicloud_docker_image** / SCT_MINICLOUD_DOCKER_IMAGE

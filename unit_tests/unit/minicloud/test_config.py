@@ -220,6 +220,21 @@ def test_minicloud_config_lock_guest_memory(params, expected):
     assert MinicloudConfig.from_env(params=params).lock_guest_memory is expected
 
 
+@pytest.mark.parametrize(
+    "params, expected",
+    [
+        ({"minicloud_disable_selinux_label": True}, True),
+        ({"minicloud_disable_selinux_label": False}, False),
+        ({"minicloud_disable_selinux_label": None}, None),
+        ({"cluster_backend": "aws"}, None),
+    ],
+    ids=["enabled-by-param", "disabled-by-param", "unset", "absent"],
+)
+def test_minicloud_config_disable_selinux_label(params, expected):
+    """disable_selinux_label follows minicloud_disable_selinux_label; unset leaves detection to the manager (None)."""
+    assert MinicloudConfig.from_env(params=params).disable_selinux_label is expected
+
+
 def test_minicloud_config_falls_back_to_defaults_on_empty_params():
     """An unset/blank param must not blank out the default."""
     config = MinicloudConfig.from_env(

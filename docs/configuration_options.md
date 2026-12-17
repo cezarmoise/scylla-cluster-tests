@@ -369,6 +369,7 @@ concerns first, then one page per backend, then one per test type.
 | [`minicloud_container_cpus`](configuration_options/minicloud.md#minicloud_container_cpus) | `SCT_MINICLOUD_CONTAINER_CPUS` | [Minicloud](configuration_options/minicloud.md) |
 | [`minicloud_container_memory`](configuration_options/minicloud.md#minicloud_container_memory) | `SCT_MINICLOUD_CONTAINER_MEMORY` | [Minicloud](configuration_options/minicloud.md) |
 | [`minicloud_container_name`](configuration_options/minicloud.md#minicloud_container_name) | `SCT_MINICLOUD_CONTAINER_NAME` | [Minicloud](configuration_options/minicloud.md) |
+| [`minicloud_disable_selinux_label`](configuration_options/minicloud.md#minicloud_disable_selinux_label) | `SCT_MINICLOUD_DISABLE_SELINUX_LABEL` | [Minicloud](configuration_options/minicloud.md) |
 | [`minicloud_docker_image`](configuration_options/minicloud.md#minicloud_docker_image) | `SCT_MINICLOUD_DOCKER_IMAGE` | [Minicloud](configuration_options/minicloud.md) |
 | [`minicloud_endpoint_url`](configuration_options/minicloud.md#minicloud_endpoint_url) | `SCT_MINICLOUD_ENDPOINT_URL` | [Minicloud](configuration_options/minicloud.md) |
 | [`minicloud_exhausted_capacity`](configuration_options/minicloud.md#minicloud_exhausted_capacity) | `SCT_MINICLOUD_EXHAUSTED_CAPACITY` | [Minicloud](configuration_options/minicloud.md) |

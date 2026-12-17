@@ -487,6 +487,10 @@ minicloud_container_cpus: ''
 minicloud_state_dir: ''
 # Change to run two emulators on one host; same name means the second run removes the first.
 minicloud_container_name: 'minicloud'
+# On: docker run --security-opt label=disable - for SELinux Enforcing hosts (Fedora, RHEL), where the
+# container may not open the minicloud0 TUN device. null: on when `docker info` lists name=selinux;
+# true or false overrides that. Ignored by native minicloud (macOS).
+minicloud_disable_selinux_label: null
 minicloud_keep_alive: false
 minicloud_skip_memory_check: false
 # On: guest RAM is locked in the host (minicloud --lock-guest-memory, no container swap) and Scylla
