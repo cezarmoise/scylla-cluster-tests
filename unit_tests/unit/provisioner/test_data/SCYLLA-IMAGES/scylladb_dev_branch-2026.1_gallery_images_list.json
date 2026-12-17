@@ -1,0 +1,24 @@
+[
+  {
+    "tags": {
+      "arch": "x86_64",
+      "branch": "branch-2026.1",
+      "environment": "production",
+      "name": "scylla-2026.1.18-x86_64-2026-12-15T11-02-28",
+      "scylla_version": "2026.1.18-0.20261213.897799b69020"
+    },
+    "location": "eastus",
+    "name": "2026.1215.110228"
+  },
+  {
+    "tags": {
+      "arch": "x86_64",
+      "branch": "branch-2026.1",
+      "environment": "production",
+      "name": "scylla-2026.1.18-x86_64-2026-12-15T14-07-14",
+      "scylla_version": "2026.1.18-0.20261215.54fff36e5d17"
+    },
+    "location": "eastus",
+    "name": "2026.1215.140714"
+  }
+]

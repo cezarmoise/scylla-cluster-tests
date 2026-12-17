@@ -19,6 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from sdcm.provision.azure.utils import (
+    gallery_branch_of_build,
     get_arch_from_azure_instance_type,
     get_image_tags,
     get_scylla_images,
@@ -26,6 +27,7 @@ from sdcm.provision.azure.utils import (
 )
 from sdcm.utils.azure_utils import AzureService
 from sdcm.utils.metaclasses import Singleton
+from sdcm.utils.version_utils import parse_scylla_version_tag
 from sdcm.utils.vm_arch import VmArch
 from unit_tests.unit.provisioner.fake_azure_service import FakeAzureService
 
@@ -68,6 +70,41 @@ def test_private_gallery_fallback_returns_empty_for_nonexistent_branch(azure_ser
     """Private gallery lookup returns an empty list for a branch with no gallery images."""
     images = get_scylla_images_private_galleries("nonexistent:latest", "eastus", azure_service=azure_service)
     assert images == []
+
+
+@pytest.mark.parametrize(
+    "scylla_version, expected_name",
+    [
+        pytest.param("2026.1.18-0.20261213.897799b69020", "2026.1215.110228", id="release-branch-old-naming"),
+        pytest.param("2026.4.1-0.20261204.2699deb1d826", "2026.1213.150256", id="release-branch-arch-naming"),
+        pytest.param("2026.1.0~dev-0.20260101.0123456789ab", "2026.0101.100000", id="dev-build-on-master"),
+        pytest.param("2026.1.0-0.20260108.abc1234567ef", "2026.0108.151759", id="outside-its-branch"),
+    ],
+)
+def test_can_get_scylla_images_based_on_full_version_tag(azure_service, scylla_version, expected_name):
+    """A full version tag returns the private gallery image of that exact build, wherever the gallery holds it."""
+    images = get_scylla_images(scylla_version, "eastus", azure_service=azure_service)
+    assert [image.name for image in images] == [expected_name]
+
+
+def test_unknown_full_version_tag_returns_no_images(azure_service):
+    """A full version tag of a build that no image definition holds returns no images."""
+    assert get_scylla_images("2026.1.99-0.20261231.ffffffffffff", "eastus", azure_service=azure_service) == []
+
+
+@pytest.mark.parametrize(
+    "scylla_version, expected_branch",
+    [
+        ("2026.1.18-0.20261213.897799b69020", "branch-2026.1"),
+        ("2026.4.0~rc1-0.20261101.aabbccddeeff", "branch-2026.4"),
+        ("2024.2.5-0.20250221.cb9e2a54ae6d-1", "branch-2024.2"),
+        ("2027.1.0~dev-0.20261207.abcdef123456", "master"),
+        ("5.2.0-dev-0.20220829.67c91e8bcd61", "master"),
+    ],
+)
+def test_gallery_branch_of_build(scylla_version, expected_branch):
+    """Release and RC builds map to their release branch, dev builds to master."""
+    assert gallery_branch_of_build(parse_scylla_version_tag(scylla_version)) == expected_branch
 
 
 def test_can_get_scylla_images_based_on_scylla_version(azure_service):

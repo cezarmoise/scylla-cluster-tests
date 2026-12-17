@@ -44,5 +44,16 @@
       }
     },
     "name": "2026.0108.151759"
+  },
+  {
+    "tags": {
+      "arch": "x86_64",
+      "branch": "master",
+      "environment": "production",
+      "name": "scylla-2026.1.0-dev-x86_64-2026-01-01T10-00-00",
+      "scylla_version": "2026.1.0~dev-0.20260101.0123456789ab"
+    },
+    "location": "eastus",
+    "name": "2026.0101.100000"
   }
 ]

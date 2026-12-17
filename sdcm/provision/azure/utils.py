@@ -25,11 +25,16 @@ from sdcm.utils.scylla_sha import scylla_version_matches_sha, sha_selector
 from sdcm.utils.version_utils import (
     SCYLLA_VERSION_GROUPED_RE,
     ComparableScyllaVersion,
+    FullVersionTag,
     parse_scylla_version_tag,
 )
 from sdcm.utils.vm_arch import VmArch
 
 LOGGER = logging.getLogger(__name__)
+
+# The private gallery scylla-pkg publishes its builds to
+PRIVATE_GALLERY_RESOURCE_GROUP = "SCYLLA-IMAGES"
+PRIVATE_GALLERY_NAME = "scylladb_dev"
 
 # Regex to detect ARM architecture from Azure instance type name.
 # Azure ARM instances have a 'p' immediately after the vCPU digit(s),
@@ -88,19 +93,110 @@ def vmarch_to_azure(arch: VmArch) -> str:
         raise ValueError(f"Unsupported architecture: {arch}")
 
 
+def gallery_branch_of_build(version_tag: FullVersionTag) -> str:
+    """Branch whose private gallery image definitions hold a build.
+
+    scylla-pkg publishes dev builds under `master` and the builds of a release branch under
+    `branch-<year>.<minor>`, e.g. `2026.1.18-0.20261213.897799b69020` under `branch-2026.1`.
+    """
+    if "dev" in version_tag.base_version:
+        return "master"
+    year, minor = version_tag.base_version.split(".")[:2]
+    return f"branch-{year}.{minor}"
+
+
+def gallery_image_names_of_branch(branch: str, arch: VmArch) -> tuple[str, str]:
+    """Image definition names a branch's images may have: `<branch>-<arch>` (current) and `<branch>` (older)."""
+    return f"{branch}-{vmarch_to_azure(arch)}", branch
+
+
+def list_gallery_image_versions(azure_service: AzureService, gallery_image_name: str) -> list[GalleryImageVersion]:
+    """Image versions of one image definition of the private gallery, or none if the definition does not exist."""
+    with suppress(AzureResourceNotFoundError):
+        return list(
+            azure_service.compute.gallery_image_versions.list_by_gallery_image(
+                resource_group_name=PRIVATE_GALLERY_RESOURCE_GROUP,
+                gallery_name=PRIVATE_GALLERY_NAME,
+                gallery_image_name=gallery_image_name,
+            )
+        )
+    return []
+
+
+def list_branch_gallery_image_versions(
+    azure_service: AzureService, branch: str, arch: VmArch
+) -> list[GalleryImageVersion]:
+    """Image versions of a branch, from the first of its image definition names that has any."""
+    for gallery_image_name in gallery_image_names_of_branch(branch, arch):
+        if gallery_image_versions := list_gallery_image_versions(azure_service, gallery_image_name):
+            return gallery_image_versions
+    return []
+
+
+def list_other_gallery_image_versions(
+    azure_service: AzureService, searched_image_names: tuple[str, ...]
+) -> list[GalleryImageVersion]:
+    """Image versions of every image definition of the private gallery except the ones already searched."""
+    gallery_image_versions = []
+    with suppress(AzureResourceNotFoundError):
+        for gallery_image in azure_service.compute.gallery_images.list_by_gallery(
+            resource_group_name=PRIVATE_GALLERY_RESOURCE_GROUP, gallery_name=PRIVATE_GALLERY_NAME
+        ):
+            if gallery_image.name not in searched_image_names:
+                gallery_image_versions += list_gallery_image_versions(azure_service, gallery_image.name)
+    return gallery_image_versions
+
+
+def filter_gallery_image_versions(
+    gallery_image_versions: list[GalleryImageVersion], region_name: str, tags_to_search: dict
+) -> tuple[list[GalleryImageVersion], list[str]]:
+    """Non-debug image versions in the region whose tags match, and the matches whose Scylla version is unparsable."""
+    matching = []
+    unparsable_scylla_versions = []
+    for image in gallery_image_versions:
+        if image.location != region_name or image.tags.get("name", "").startswith("debug-"):
+            continue
+        image.tags["scylla_version"] = image.tags.get("scylla_version", image.tags.get("ScyllaVersion"))
+        # Filter by tags; dev builds are tagged with a ~ separator (e.g. "2027.1.0~dev-0.20261216.054a1f49be25"),
+        # which is compared as - like in the full version tag searched for
+        for tag_name, expected_value in tags_to_search.items():
+            actual_value = image.tags.get(tag_name)
+            if isinstance(actual_value, str):
+                actual_value = actual_value.replace("~", "-")
+            if callable(expected_value):
+                if not expected_value(actual_value):
+                    break
+            elif expected_value != actual_value:
+                break
+        else:
+            if SCYLLA_VERSION_GROUPED_RE.match(image.tags.get("scylla_version")):
+                matching.append(image)
+            else:
+                unparsable_scylla_versions.append(f"{image.name}: {image.tags.get('scylla_version')}")
+    return matching, unparsable_scylla_versions
+
+
 def get_scylla_images_private_galleries(
     scylla_version: str, region_name: str, arch: VmArch = VmArch.X86, azure_service: AzureService = AzureService()
 ) -> list[GalleryImageVersion]:
+    """Images of the private gallery for a full version tag or a `branch:selector` spec, newest build first.
+
+    A full version tag is looked up in the image definitions of the branch that builds it
+    (see `gallery_branch_of_build`), and in all the other image definitions of the gallery
+    when that branch does not have it.
+    """
     version_bucket = scylla_version.split(":", 1)
     only_latest = False
+    search_whole_gallery = False
     tags_to_search = {"arch": arch.value}
 
     # Check if this is a full version tag (e.g., "2024.2.5-0.20250221.cb9e2a54ae6d-1")
-    if parse_scylla_version_tag(scylla_version):
+    if version_tag := parse_scylla_version_tag(scylla_version):
         # For full version tags, use exact matching with normalized version
         # Azure tags use ~ separator which gets normalized to - for matching
         tags_to_search["scylla_version"] = scylla_version.replace("~", "-")
-        branch = "master"
+        branch = gallery_branch_of_build(version_tag)
+        search_whole_gallery = True
     elif len(version_bucket) == 1:
         return []
     else:
@@ -111,46 +207,15 @@ def get_scylla_images_private_galleries(
         if sha := sha_selector(selector):
             tags_to_search["scylla_version"] = partial(scylla_version_matches_sha, sha=sha)
 
-    output = []
-    unparsable_scylla_versions = []
-
-    with suppress(AzureResourceNotFoundError):
-        try:
-            gallery_image_versions = list(
-                azure_service.compute.gallery_image_versions.list_by_gallery_image(
-                    resource_group_name="SCYLLA-IMAGES",
-                    gallery_name="scylladb_dev",
-                    gallery_image_name=f"{branch}-{vmarch_to_azure(arch)}",
-                )
-            )
-        except AzureResourceNotFoundError:
-            gallery_image_versions = []
-
-        if not gallery_image_versions:
-            gallery_image_versions = list(
-                azure_service.compute.gallery_image_versions.list_by_gallery_image(
-                    resource_group_name="SCYLLA-IMAGES",
-                    gallery_name="scylladb_dev",
-                    gallery_image_name=branch,
-                )
-            )
-        for image in gallery_image_versions:
-            if image.location != region_name or image.tags.get("name", "").startswith("debug-"):
-                continue
-            image.tags["scylla_version"] = image.tags.get("scylla_version", image.tags.get("ScyllaVersion"))
-            # Filter by tags
-            for tag_name, expected_value in tags_to_search.items():
-                actual_value = image.tags.get(tag_name)
-                if callable(expected_value):
-                    if not expected_value(actual_value):
-                        break
-                elif expected_value != actual_value:
-                    break
-            else:
-                if SCYLLA_VERSION_GROUPED_RE.match(image.tags.get("scylla_version")):
-                    output.append(image)
-                else:
-                    unparsable_scylla_versions.append(f"{image.name}: {image.tags.get('scylla_version')}")
+    output, unparsable_scylla_versions = filter_gallery_image_versions(
+        list_branch_gallery_image_versions(azure_service, branch, arch), region_name, tags_to_search
+    )
+    if not output and search_whole_gallery:
+        output, unparsable_scylla_versions = filter_gallery_image_versions(
+            list_other_gallery_image_versions(azure_service, gallery_image_names_of_branch(branch, arch)),
+            region_name,
+            tags_to_search,
+        )
     if unparsable_scylla_versions:
         LOGGER.warning("Couldn't parse scylla version from images: %s", str(unparsable_scylla_versions))
     output.sort(key=lambda img: int(SCYLLA_VERSION_GROUPED_RE.match(img.tags.get("scylla_version")).group("date")))
