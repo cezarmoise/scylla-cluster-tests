@@ -1632,14 +1632,18 @@ def test_xcloud_exact_scylla_version_skips_repo_lookup(monkeypatch):
         pytest.param("2027.1.0-rc1", ["2026.2.5", "2026.3.6"], True, id="year-rollover"),
         pytest.param("2026.3.0-rc1", ["2026.2.5", "2026.3.6"], False, id="rc-older-than-latest"),
         pytest.param("2026.4.0", ["2026.2.5", "2026.3.6"], False, id="unlisted-release"),
-        pytest.param("2026.4.0-dev", ["2026.2.5", "2026.3.6"], False, id="dev-build"),
+        pytest.param("2026.4.0-dev", ["2026.2.5", "2026.3.6"], True, id="dev-build"),
+        pytest.param("2026.4.0~dev-0.20261215.0123456789ab", ["2026.2.5", "2026.3.6"], True, id="dev-full-build"),
+        pytest.param(
+            "2026.3.0~dev-0.20260601.0123456789ab", ["2026.2.5", "2026.3.6"], False, id="dev-older-than-latest"
+        ),
         pytest.param("release:latest", ["2026.2.5", "2026.3.6"], False, id="unparsable"),
         pytest.param("2026.4.0-rc1", [], False, id="no-supported-versions"),
     ],
 )
-def test_is_upcoming_xcloud_rc(version, supported_versions, expected):
-    """Scylla Cloud lists only released versions; RCs of the next release must pass validation too."""
-    assert sct_config.SCTConfiguration._is_upcoming_xcloud_rc(version, supported_versions) is expected
+def test_is_upcoming_xcloud_prerelease(version, supported_versions, expected):
+    """Scylla Cloud lists only released versions; RCs and dev builds of the next release must pass validation too."""
+    assert sct_config.SCTConfiguration._is_upcoming_xcloud_prerelease(version, supported_versions) is expected
 
 
 GOSSIPING_SNITCH = "org.apache.cassandra.locator.GossipingPropertyFileSnitch"
