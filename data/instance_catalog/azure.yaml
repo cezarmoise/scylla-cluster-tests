@@ -1026,6 +1026,51 @@ instances:
   arch: x86_64
   price_per_hour: 0.492
   spot_price_per_hour: 0.07436
+- instance_type: Standard_L128aos_v5
+  family: Standard_L
+  vcpus: 128
+  memory_gb: 1024.0
+  local_disk_gb: 92160.0
+  local_disk_count: 8
+  arch: x86_64
+  price_per_hour: 19.507
+  spot_price_per_hour: 3.604894
+- instance_type: Standard_L128as_v5
+  family: Standard_L
+  vcpus: 128
+  memory_gb: 1024.0
+  local_disk_gb: 30720.0
+  local_disk_count: 8
+  arch: x86_64
+  price_per_hour: 13.024
+  spot_price_per_hour: 2.6048
+- instance_type: Standard_L12aos_v5
+  family: Standard_L
+  vcpus: 12
+  memory_gb: 96.0
+  local_disk_gb: 8640.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 1.829
+  spot_price_per_hour: 0.337999
+- instance_type: Standard_L16aos_v5
+  family: Standard_L
+  vcpus: 16
+  memory_gb: 128.0
+  local_disk_gb: 11520.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 2.438
+  spot_price_per_hour: 0.450542
+- instance_type: Standard_L16as_v5
+  family: Standard_L
+  vcpus: 16
+  memory_gb: 128.0
+  local_disk_gb: 3840.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 1.628
+  spot_price_per_hour: 0.3256
 - instance_type: Standard_L16s_v3
   family: Standard_L
   vcpus: 16
@@ -1044,6 +1089,33 @@ instances:
   arch: x86_64
   price_per_hour: 1.392
   spot_price_per_hour: 0.292181
+- instance_type: Standard_L24aos_v5
+  family: Standard_L
+  vcpus: 24
+  memory_gb: 192.0
+  local_disk_gb: 17280.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 3.658
+  spot_price_per_hour: 0.675998
+- instance_type: Standard_L2aos_v5
+  family: Standard_L
+  vcpus: 2
+  memory_gb: 16.0
+  local_disk_gb: 1440.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 0.305
+  spot_price_per_hour: 0.056364
+- instance_type: Standard_L2as_v5
+  family: Standard_L
+  vcpus: 2
+  memory_gb: 16.0
+  local_disk_gb: 480.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 0.204
+  spot_price_per_hour: 0.0408
 - instance_type: Standard_L2s_v4
   family: Standard_L
   vcpus: 2
@@ -1053,6 +1125,24 @@ instances:
   arch: x86_64
   price_per_hour: 0.174
   spot_price_per_hour: 0.036523
+- instance_type: Standard_L32aos_v5
+  family: Standard_L
+  vcpus: 32
+  memory_gb: 256.0
+  local_disk_gb: 23040.0
+  local_disk_count: 2
+  arch: x86_64
+  price_per_hour: 4.877
+  spot_price_per_hour: 0.90127
+- instance_type: Standard_L32as_v5
+  family: Standard_L
+  vcpus: 32
+  memory_gb: 256.0
+  local_disk_gb: 7680.0
+  local_disk_count: 2
+  arch: x86_64
+  price_per_hour: 3.256
+  spot_price_per_hour: 0.604965
 - instance_type: Standard_L32s_v3
   family: Standard_L
   vcpus: 32
@@ -1071,6 +1161,24 @@ instances:
   arch: x86_64
   price_per_hour: 2.784
   spot_price_per_hour: 0.584362
+- instance_type: Standard_L48aos_v5
+  family: Standard_L
+  vcpus: 48
+  memory_gb: 384.0
+  local_disk_gb: 34560.0
+  local_disk_count: 3
+  arch: x86_64
+  price_per_hour: 7.315
+  spot_price_per_hour: 1.351812
+- instance_type: Standard_L48as_v5
+  family: Standard_L
+  vcpus: 48
+  memory_gb: 384.0
+  local_disk_gb: 11520.0
+  local_disk_count: 3
+  arch: x86_64
+  price_per_hour: 4.884
+  spot_price_per_hour: 0.9768
 - instance_type: Standard_L48s_v3
   family: Standard_L
   vcpus: 48
@@ -1089,6 +1197,24 @@ instances:
   arch: x86_64
   price_per_hour: 4.176
   spot_price_per_hour: 0.876542
+- instance_type: Standard_L4aos_v5
+  family: Standard_L
+  vcpus: 4
+  memory_gb: 32.0
+  local_disk_gb: 2880.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 0.61
+  spot_price_per_hour: 0.112728
+- instance_type: Standard_L4as_v5
+  family: Standard_L
+  vcpus: 4
+  memory_gb: 32.0
+  local_disk_gb: 960.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 0.407
+  spot_price_per_hour: 0.0814
 - instance_type: Standard_L4s_v4
   family: Standard_L
   vcpus: 4
@@ -1098,6 +1224,24 @@ instances:
   arch: x86_64
   price_per_hour: 0.348
   spot_price_per_hour: 0.073045
+- instance_type: Standard_L64aos_v5
+  family: Standard_L
+  vcpus: 64
+  memory_gb: 512.0
+  local_disk_gb: 46080.0
+  local_disk_count: 4
+  arch: x86_64
+  price_per_hour: 9.753
+  spot_price_per_hour: 1.802354
+- instance_type: Standard_L64as_v5
+  family: Standard_L
+  vcpus: 64
+  memory_gb: 512.0
+  local_disk_gb: 15360.0
+  local_disk_count: 4
+  arch: x86_64
+  price_per_hour: 6.512
+  spot_price_per_hour: 1.3024
 - instance_type: Standard_L64s_v3
   family: Standard_L
   vcpus: 64
@@ -1116,6 +1260,15 @@ instances:
   arch: x86_64
   price_per_hour: 5.568
   spot_price_per_hour: 1.168723
+- instance_type: Standard_L80as_v5
+  family: Standard_L
+  vcpus: 80
+  memory_gb: 640.0
+  local_disk_gb: 19200.0
+  local_disk_count: 5
+  arch: x86_64
+  price_per_hour: 8.14
+  spot_price_per_hour: 1.628
 - instance_type: Standard_L80s_v3
   family: Standard_L
   vcpus: 80
@@ -1134,6 +1287,24 @@ instances:
   arch: x86_64
   price_per_hour: 6.96
   spot_price_per_hour: 1.460904
+- instance_type: Standard_L8aos_v5
+  family: Standard_L
+  vcpus: 8
+  memory_gb: 64.0
+  local_disk_gb: 5760.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 1.219
+  spot_price_per_hour: 0.225271
+- instance_type: Standard_L8as_v5
+  family: Standard_L
+  vcpus: 8
+  memory_gb: 64.0
+  local_disk_gb: 1920.0
+  local_disk_count: 1
+  arch: x86_64
+  price_per_hour: 0.814
+  spot_price_per_hour: 0.1628
 - instance_type: Standard_L8s_v3
   family: Standard_L
   vcpus: 8
@@ -1152,6 +1323,24 @@ instances:
   arch: x86_64
   price_per_hour: 0.696
   spot_price_per_hour: 0.14609
+- instance_type: Standard_L96aos_v5
+  family: Standard_L
+  vcpus: 96
+  memory_gb: 768.0
+  local_disk_gb: 69120.0
+  local_disk_count: 6
+  arch: x86_64
+  price_per_hour: 14.63
+  spot_price_per_hour: 2.703624
+- instance_type: Standard_L96as_v5
+  family: Standard_L
+  vcpus: 96
+  memory_gb: 768.0
+  local_disk_gb: 23040.0
+  local_disk_count: 6
+  arch: x86_64
+  price_per_hour: 9.768
+  spot_price_per_hour: 1.9536
 - instance_type: Standard_L96s_v4
   family: Standard_L
   vcpus: 96

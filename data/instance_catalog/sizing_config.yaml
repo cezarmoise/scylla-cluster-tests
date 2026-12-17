@@ -167,6 +167,7 @@ clouds:
       - Standard_F
     series_patterns:
       - "^Standard_L\\d+s_v[34]$"
+      - "^Standard_L\\d+a(o)?s_v5$"
       - "^Standard_D\\d+s_v[45]$"
       - "^Standard_D\\d+as_v[56]$"
       - "^Standard_D\\d+_v[45]$"

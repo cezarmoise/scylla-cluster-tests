@@ -18,6 +18,7 @@ import pytest
 
 from sdcm.utils.cloud_catalog import catalog_generator
 from sdcm.utils.cloud_catalog.catalog_generator import (
+    _azure_parse_sku_specs,
     _fetch_gce_resource_rates,
     _gce_price_for,
     _parse_gce_storage_optimized_prices,
@@ -411,3 +412,21 @@ def test_parse_storage_optimized_prices_keeps_metal_apart():
         "z4d-highmem-384-standardlssd": {"us-central1": 51.4},
         "z4d-highmem-384-standardlssd-metal": {"us-central1": 51.6},
     }
+
+
+@pytest.mark.parametrize(
+    "sku, expected",
+    [
+        # Values from the Azure Resource SKUs API, NvmeDiskSizeInMiB rounded to GB
+        ("Standard_L8as_v5", (8, 64.0, 1920.0, 1)),
+        ("Standard_L64as_v5", (64, 512.0, 15360.0, 4)),
+        ("Standard_L8aos_v5", (8, 64.0, 5760.0, 1)),
+        ("Standard_L2aos_v5", (2, 16.0, 1440.0, 1)),
+        # Lsv3 keeps its own ratio: 1 disk per 8 vCPUs
+        ("Standard_L16s_v3", (16, 128.0, 3840.0, 2)),
+    ],
+)
+def test_azure_parse_lasv5_laosv5(sku, expected):
+    """Lasv5/Laosv5 get their own NVMe ratios; Lsv3 keeps the family default."""
+    specs = _azure_parse_sku_specs(sku, "Standard_L")
+    assert (specs["vcpus"], specs["memory_gb"], specs["local_disk_gb"], specs["local_disk_count"]) == expected

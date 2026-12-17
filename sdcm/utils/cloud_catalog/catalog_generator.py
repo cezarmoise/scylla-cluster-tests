@@ -878,6 +878,12 @@ _AZURE_FAMILY_SPECS: dict[str, dict[str, Any]] = {
 _AZURE_LOCAL_DISK_SUFFIX_SPECS: dict[str, dict[str, float]] = {
     # Dpdsv6: ARM Cobalt 100 + NVMe, 55 GiB per vCPU, 1 disk per 8 vCPUs
     "pds_v6": {"local_disk_per_vcpu": 55.0, "disk_count_divisor": 8},
+    # Lasv5 and Laosv5, from the Resource SKUs API (NvmeDiskSizeInMiB / NvmeSizePerDiskInMiB, eastus).
+    # Lasv5: 240 GB NVMe per vCPU (same as Lsv3), but on 3.84 TB disks, 1 per 16 vCPUs.
+    "as_v5": {"local_disk_per_vcpu": 240.0, "disk_count_divisor": 16},
+    # Laosv5: 3x the Lasv5 NVMe, 720 GB per vCPU. The real disk count is irregular (L96aos_v5 has 9,
+    # L128aos_v5 has 6); 1 per 16 vCPUs is close enough, since sizing only checks that it is > 0.
+    "aos_v5": {"local_disk_per_vcpu": 720.0, "disk_count_divisor": 16},
 }
 
 # Regex to extract vCPU count from Azure SKU names.
