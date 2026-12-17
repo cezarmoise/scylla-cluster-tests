@@ -2,7 +2,7 @@
 status: in_progress
 domain: framework
 created: 2026-01-11
-last_updated: 2026-12-16
+last_updated: 2026-12-17
 owner: fruch
 ---
 
@@ -197,18 +197,16 @@ questions were blocking review of the rest.
 
 ## Implementation Phases
 
-Phases 1, 2, 3, 4, 5 and 8 are complete, and so is Phase 8's fix.
+Phases 1, 2, 3, 4, 5 and 8 are complete, and so is Phase 8's fix. Phase 6 is
+measured and not built: more workers keep a healthy 60-node gate under 30 s.
 
 **Order of the remaining work.** The healthy gate is cheap and runs under
-parallel nemesis again, so what remains is the size of the largest clusters.
+parallel nemesis again, so what remains is rolling that out to the tests that
+turned it off.
 
-1. **Phase 6** — first measure the gate after the Phase 8 fix on 30 nodes, with
-   5 and with 15 workers. The worker count is already an option. If a healthy
-   60-node gate is 30 s or less with more workers, the modes are not built and
-   Phase 7 documents the worker count per cluster size instead.
-2. **Phase 7** — the documentation that does not depend on the measurement is
-   written; the settings per cluster size wait for Phase 6.
-3. **Sampling** ([SCT-1315](https://scylladb.atlassian.net/browse/SCT-1315)) —
+1. **Phase 7** — the settings per cluster size and the migration note are
+   written; the large-cluster configurations still move to them.
+2. **Sampling** ([SCT-1315](https://scylladb.atlassian.net/browse/SCT-1315)) —
    its own plan, last.
 
 ---
@@ -511,7 +509,7 @@ speed-up: there is no baseline to compare with, as these tests had no gate.
 
 ---
 
-### Phase 6: Configurable check operations
+### Phase 6: Configurable check operations — MEASURED, NOT BUILT
 
 **Importance**: Important
 **Dependencies**: Phase 5, and a measurement that shows it is still needed
@@ -523,6 +521,41 @@ is about 30 s with five workers. First measure the gate on 20 to 30 nodes, and
 again with a higher `cluster_health_check_parallel_workers`. That option already
 exists. Build the modes only if a higher worker count does not make
 large-cluster gates cheap enough.
+
+**Measured (2026-12-16)**: two staging runs on upstream master c7f6c48f27, which
+includes Phase 5. Both are longevity-10gb-3h on 30 i7i.2xlarge nodes, nemesis
+`modify_table`, interval 0, seed 111, a 10-minute prepare and 60 minutes of
+stress. Both use the default SCT runner, m7i-flex.large (2 vCPU), the same as
+the 2026-09 baseline. They vary only `cluster_health_check_parallel_workers`:
+5 ([Argus](https://argus.scylladb.com/tests/scylla-cluster-tests/8eae7b0c-534a-4efc-a6eb-58798e2b678a))
+and 15 ([Argus](https://argus.scylladb.com/tests/scylla-cluster-tests/4820ea4a-8a75-4f50-80ff-48d6da85bf63)).
+
+|                 | 2026-09 baseline, 5 workers | 5 workers                | 15 workers             |
+|-----------------|-----------------------------|--------------------------|------------------------|
+| gates           | 32                          | 138                      | 167                    |
+| gate, median    | 25.05 s                     | 13.72 s (p90 14.54 s)    | 8.29 s (p90 8.86 s)    |
+| node, median    | 4.11 s                      | 1.73 s                   | 2.96 s                 |
+| retries         | 0                           | 0                        | 0                      |
+
+The gate is the time from the begin to the end of the
+`ClusterHealthValidatorEvent` "Cluster health check finished" in `events.log`.
+That event's own `duration` is in whole seconds, so it is not used. The node
+time is from "Check the health of the node ... [attempt #1]" to "Node ... is
+healthy" in `sct.log`.
+
+- At the default of 5 workers the 30-node gate fell 45%, from 25.05 s to
+  13.72 s, with the Phase 8 fix, the backoff, the short-circuit and Phase 5.
+- At 15 workers each node took 1.71 times as long. The checks run in the one
+  Python process of the runner, which has 2 vCPUs, so three times the workers
+  cut the gate by only 40%.
+- A healthy 60-node gate, from the cost per wave: about 27 s with 5 workers
+  (12 waves of 2.29 s) and about 17 s with 15 workers (4 waves of 4.15 s).
+
+**Decision.** The rule was to build the modes only if the best healthy 60-node
+gate is over 30 s. It is under that even at 5 workers, so the modes are not
+built, and Phase 7 documents the worker count per cluster size instead. Build
+them only if a cluster larger than about 60 nodes, or a smaller runner, pushes a
+healthy gate above 30 s. The design below stays for that case.
 
 Let operators trade validation depth for speed. `full` keeps today's behaviour
 and remains the default; `basic` keeps membership and Raft consistency;
@@ -554,28 +587,36 @@ cluster_health_check_operations: ['status', 'raft']
 ### Phase 7: Documentation and rollout
 
 **Importance**: Important
-**Dependencies**: Phase 5, and Phase 6 if it is built
+**Dependencies**: Phase 5, and Phase 6 if it is built (it is not)
 **Tracked as**: [SCT-1313](https://scylladb.atlassian.net/browse/SCT-1313)
 
-**Recommended settings per cluster size.** To be filled in from the Phase 6
-measurement (30 nodes on i7i.2xlarge, 5 against 15
-`cluster_health_check_parallel_workers`): the worker count for each cluster
-size, what it costs a healthy gate, and its tradeoffs. If Phase 6 builds the
-check modes, the mode for each size goes here too. Until then the default of 5
-workers stays the recommendation.
+**Recommended settings per cluster size.** From the Phase 6 measurement, on the
+default 2-vCPU runner:
+
+| Cluster        | `cluster_health_check_parallel_workers` | Healthy gate                       |
+|----------------|-----------------------------------------|------------------------------------|
+| up to ~60 nodes | 5 (the default)                        | about 27 s or less                 |
+| over ~60 nodes  | 10 to 15                               | roughly half of what 5 workers cost |
+
+More workers do not scale further: the checks share the CPU of the runner, so
+each node's check slows down as workers are added (1.71 times as long at 15
+workers). Tests longer than 7 hours get a 4-vCPU runner (m7i-flex.xlarge on
+AWS), and the scale configurations set larger runners of their own, so these
+figures are the worst case. A failing gate still costs about one retry budget
+(Phase 4) whatever the worker count.
 
 **Migration note.** `cluster_health_check: false` turns off the gate before
 each nemesis, and also the check of one node after the cluster or a new node
 starts (`sdcm/cluster.py:BaseScyllaCluster.wait_for_init`). Eleven
 configurations set it. Only the ones that set it for speed, or because of the
-parallel-nemesis bail-out that Phase 5 removed, may drop it. None is changed by
-this phase until the settings above are known.
+parallel-nemesis bail-out that Phase 5 removed, may drop it. None is changed
+yet: that is the open item below.
 
 | Configuration | Why it is off | Can drop it |
 |---------------|---------------|-------------|
-| `configurations/scale/scale-40-60.yaml` | "Takes too long on big clusters" | Yes, first: a healthy 60-node gate is about 30 s with 5 workers, against 10-minute stress rounds |
-| `configurations/scale/scale-180-200.yaml` | Same | After Phase 6, with the worker count it gives for 200 nodes |
-| `configurations/scale/scale-450-500.yaml` | Same | After Phase 6, with the worker count it gives for 500 nodes |
+| `configurations/scale/scale-40-60.yaml` | "Takes too long on big clusters" | Yes, first: a healthy 60-node gate is about 27 s with 5 workers, against 10-minute stress rounds |
+| `configurations/scale/scale-180-200.yaml` | Same | Yes, with 10 to 15 workers; not measured at this size, so check the first run's gate time |
+| `configurations/scale/scale-450-500.yaml` | Same | Same |
 | `test-cases/longevity/longevity-aws-custom-d2-workload1-5dcs.yaml` | 60 nodes in 5 DCs; its comment waits for [#9547](https://github.com/scylladb/scylla-cluster-tests/issues/9547), this plan | Yes, in a trial run first: it is the multi-DC case this plan never measured |
 | `test-cases/longevity/longevity-2TB-48h-authorization-and-tls-ssl-1dis-2nondis-nemesis.yaml` | Three parallel nemeses; the gate failed on their disruptions ([#1919](https://github.com/scylladb/scylla-cluster-tests/pull/1919)) | Yes: Phase 5 leaves the disrupted nodes out. It is the first parallel-nemesis job to roll out on |
 | `test-cases/performance/perf-regression-latency-650gb-with-nemesis.yaml` | Validation failed on `branch-perf-v15` until two fixes were backported, not speed | No, not by this plan: the performance team decides |
@@ -586,9 +627,9 @@ this phase until the settings above are known.
 | `test-cases/features/elasticity/longevity-elasticity-many-small-tables.yaml` | No reason recorded; `NoOpMonkey` runs no gate, so only the check after start is off | Yes, it costs one node check; ask its owner |
 
 **Definition of Done**:
-- [x] `docs/configuration_options.md` regenerated: current, since Phase 5 added
-      no option. Regenerate again if Phase 6 adds one
-- [ ] Recommended settings per cluster size documented, with their tradeoffs
+- [x] `docs/configuration_options.md` regenerated, with the help text of
+      `cluster_health_check_parallel_workers` giving the worker count per size
+- [x] Recommended settings per cluster size documented, with their tradeoffs
 - [x] Migration note for tests that currently set `cluster_health_check: false`
       purely for speed, which may no longer need to
 - [ ] Large-cluster test-case configurations updated to the recommended settings
@@ -606,8 +647,8 @@ Timing-sensitive tests must assert on the delay sequence the code requests, not
 on real elapsed time.
 
 **Integration.** For Phase 5, a run with more than one nemesis active must show
-the gate executing and excluding only the disrupted nodes. For Phase 6, a run
-per mode must show that unselected operations are never issued.
+the gate executing and excluding only the disrupted nodes. For Phase 6, if it is
+ever built, a run per mode must show that unselected operations are never issued.
 
 **Performance.** Phase 3 establishes the baseline. A healthy run never retries,
 so Phase 4 documents its worst-case cost from the retry budget, next to the

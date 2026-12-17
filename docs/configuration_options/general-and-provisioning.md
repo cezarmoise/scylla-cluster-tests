@@ -221,7 +221,7 @@ Enable or disable starting cluster health checker for all nodes
 
 ## **cluster_health_check_parallel_workers** / SCT_CLUSTER_HEALTH_CHECK_PARALLEL_WORKERS
 
-Number of parallel workers for health checks. Values above 10 are not recommended (diminishing returns, risk of API rate limiting). Default: 5.
+Number of parallel workers for health checks. The default of 5 suits clusters of up to ~60 nodes; use 10 to 15 above that. More workers give diminishing returns: the checks share the CPU of the SCT runner. Default: 5.
 
 **default:** 5
 

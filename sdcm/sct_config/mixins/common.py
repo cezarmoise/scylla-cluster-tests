@@ -96,7 +96,8 @@ class CommonConfigMixin(BaseModel):
     )
     cluster_health_check_parallel_workers: int = SctField(
         description="Number of parallel workers for health checks. "
-        "Values above 10 are not recommended (diminishing returns, risk of API rate limiting). "
+        "The default of 5 suits clusters of up to ~60 nodes; use 10 to 15 above that. "
+        "More workers give diminishing returns: the checks share the CPU of the SCT runner. "
         "Default: 5.",
     )
     config_files: StringOrList = SctField(
